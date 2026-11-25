@@ -27,6 +27,8 @@ interface SaveRecordingResponse {
   error?: string;
 }
 
+type StopRecordingResult = 'saved' | 'empty' | 'upload-failed' | 'stop-failed' | 'idle';
+
 async function uploadRecording(
   roomId: string,
   blob: Blob,
@@ -94,8 +96,11 @@ function downloadBlobLocally(blob: Blob, roomId: string) {
   const a = document.createElement('a');
   a.href = url;
   a.download = `samtal-recording-${roomId}-${Date.now()}.webm`;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 /**
@@ -114,6 +119,8 @@ export function useMeetingScreenRecorder({
   const [isBusy, setIsBusy] = useState(false);
   const [recordingStartedAt, setRecordingStartedAt] = useState<number | null>(null);
   const [lastSavedPath, setLastSavedPath] = useState<string | null>(null);
+  const [unsavedRecording, setUnsavedRecording] = useState<Blob | null>(null);
+  const [recordingSaveError, setRecordingSaveError] = useState<string | null>(null);
   const recorderRef = useRef<MeetingScreenRecorder | null>(null);
   const stoppingRef = useRef(false);
 
@@ -123,6 +130,16 @@ export function useMeetingScreenRecorder({
       recorderRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (!unsavedRecording) return;
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [unsavedRecording]);
 
   const startRecording = useCallback(async () => {
     if (isRecording || isBusy) return;
@@ -155,8 +172,8 @@ export function useMeetingScreenRecorder({
     }
   }, [isRecording, isBusy, getStageEl, getAudioStreams, roomId, addToast, onCaptureReady]);
 
-  const stopRecording = useCallback(async () => {
-    if (!isRecording || isBusy || stoppingRef.current) return;
+  const stopRecording = useCallback(async (): Promise<StopRecordingResult> => {
+    if (!isRecording || isBusy || stoppingRef.current) return 'idle';
     stoppingRef.current = true;
     setIsBusy(true);
     addToast?.('Saving recording…');
@@ -168,31 +185,29 @@ export function useMeetingScreenRecorder({
 
       if (!result) {
         addToast?.('Recording was empty — try again and record a bit longer.');
-        return;
-      }
-
-      if (!workspaceId) {
-        downloadBlobLocally(result.blob, roomId);
-        addToast?.(
-          'No workspace selected — recording downloaded locally. Join a workspace to save to Recordings.',
-        );
-        return;
+        return 'empty';
       }
 
       try {
+        // The server can resolve the workspace from the meeting or uploader
+        // when this browser has no active workspace selected.
         const saved = await uploadRecording(roomId, result.blob, workspaceId);
+        setUnsavedRecording(null);
+        setRecordingSaveError(null);
         setLastSavedPath(saved.path);
         addToast?.(
           saved.status === 'processing'
             ? `Recording uploaded (${Math.max(1, Math.round(saved.bytes / 1e6))} MB). It will appear in Recordings in a moment while it's processed.`
             : `Recording saved (${Math.round(saved.bytes / 1e6)} MB). Find it under Recordings.`,
         );
+        return 'saved';
       } catch (uploadErr) {
-        // Never lose the take — fall back to a local download.
-        downloadBlobLocally(result.blob, roomId);
         const msg =
           uploadErr instanceof Error ? uploadErr.message : 'Failed to save recording';
-        addToast?.(`${msg} — downloaded a local copy so the recording is not lost.`);
+        setUnsavedRecording(result.blob);
+        setRecordingSaveError(msg);
+        addToast?.(`${msg} — retry the upload or download a copy from this screen.`);
+        return 'upload-failed';
       }
     } catch (err) {
       recorderRef.current = null;
@@ -200,18 +215,55 @@ export function useMeetingScreenRecorder({
       setRecordingStartedAt(null);
       const msg = err instanceof Error ? err.message : 'Failed to save recording';
       addToast?.(msg);
+      return 'stop-failed';
     } finally {
       setIsBusy(false);
       stoppingRef.current = false;
     }
   }, [isRecording, isBusy, addToast, roomId, workspaceId]);
 
+  const retryFailedUpload = useCallback(async (): Promise<boolean> => {
+    if (!unsavedRecording || isBusy) return false;
+    setIsBusy(true);
+    try {
+      const saved = await uploadRecording(roomId, unsavedRecording, workspaceId);
+      setLastSavedPath(saved.path);
+      setUnsavedRecording(null);
+      setRecordingSaveError(null);
+      addToast?.(
+        saved.status === 'processing'
+          ? 'Recording uploaded. It will appear in Recordings while it is processed.'
+          : 'Recording saved. Find it under Recordings.',
+      );
+      return true;
+    } catch (uploadErr) {
+      const msg = uploadErr instanceof Error ? uploadErr.message : 'Failed to save recording';
+      setRecordingSaveError(msg);
+      addToast?.(msg);
+      return false;
+    } finally {
+      setIsBusy(false);
+    }
+  }, [unsavedRecording, isBusy, roomId, workspaceId, addToast]);
+
+  const downloadFailedRecording = useCallback(() => {
+    if (!unsavedRecording) return;
+    downloadBlobLocally(unsavedRecording, roomId);
+    setUnsavedRecording(null);
+    setRecordingSaveError(null);
+    addToast?.('Recording copy downloaded.');
+  }, [unsavedRecording, roomId, addToast]);
+
   return {
     isRecording,
     isBusy,
     recordingStartedAt,
     lastSavedPath,
+    unsavedRecording,
+    recordingSaveError,
     startRecording,
     stopRecording,
+    retryFailedUpload,
+    downloadFailedRecording,
   };
 }

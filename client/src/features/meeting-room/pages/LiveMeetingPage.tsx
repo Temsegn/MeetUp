@@ -98,6 +98,7 @@ export function LiveMeetingPage() {
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [recordingTick, setRecordingTick] = useState(Date.now());
+  const [meetingEnded, setMeetingEnded] = useState(false);
   const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
   const [meetingLocked, setMeetingLocked] = useState(false);
   /** Host kicked this participant — show a clear screen before leaving. */
@@ -271,6 +272,10 @@ export function LiveMeetingPage() {
     recordingStartedAt,
     startRecording,
     stopRecording,
+    unsavedRecording,
+    recordingSaveError,
+    retryFailedUpload,
+    downloadFailedRecording,
   } = useMeetingScreenRecorder({
     roomId,
     workspaceId: activeWorkspace?.workspaceId ?? (meetingMeta as { workspaceId?: string } | null)?.workspaceId ?? null,
@@ -359,14 +364,17 @@ export function LiveMeetingPage() {
           : 'Host ended the meeting',
       );
       allowLeaveRef.current = true;
+      setMeetingEnded(true);
       void (async () => {
         // Stop recording first so the blob is uploaded before we navigate away.
+        let saveResult: Awaited<ReturnType<typeof stopRecording>> = 'idle';
         if (isRecording) {
-          try { await stopRecording(); } catch { /* ignore — recording saved if possible */ }
+          try { saveResult = await stopRecording(); } catch { /* recording status is reported by the hook */ }
         }
         localStream?.getTracks().forEach((t) => t.stop());
         screenStream?.getTracks().forEach((t) => t.stop());
         await leaveMeeting();
+        if (saveResult === 'upload-failed' || unsavedRecording) return;
         navigate('/app/meetings');
       })();
     };
@@ -374,7 +382,7 @@ export function LiveMeetingPage() {
     return () => {
       socket.off('meeting-ended', onEnded);
     };
-  }, [socket, leaveMeeting, navigate, addToast, localStream, screenStream, isRecording, stopRecording]);
+  }, [socket, leaveMeeting, navigate, addToast, localStream, screenStream, isRecording, stopRecording, unsavedRecording]);
 
   const handleJoin = async (): Promise<boolean> => {
     setJoinError(null);
@@ -753,12 +761,35 @@ export function LiveMeetingPage() {
   const handleLeave = async (destination?: string) => {
     allowLeaveRef.current = true;
     if (isRecording) {
-      try { await stopRecording(); } catch { /* ignore */ }
+      try {
+        const result = await stopRecording();
+        if (result === 'upload-failed') {
+          allowLeaveRef.current = false;
+          return;
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    if (unsavedRecording) {
+      allowLeaveRef.current = false;
+      addToast('Retry saving the recording or download a copy before leaving.');
+      return;
     }
     localStream?.getTracks().forEach((t) => t.stop());
     screenStream?.getTracks().forEach((t) => t.stop());
     await leaveMeeting();
     navigate(destination ?? (user ? '/app/meetings' : '/'));
+  };
+
+  const recoverFailedRecording = async (action: 'retry' | 'download') => {
+    if (action === 'retry') {
+      const saved = await retryFailedUpload();
+      if (saved && meetingEnded) navigate('/app/meetings');
+      return;
+    }
+    downloadFailedRecording();
+    if (meetingEnded) navigate('/app/meetings');
   };
 
   /** Host ends live for everyone. */
@@ -1857,6 +1888,37 @@ export function LiveMeetingPage() {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {unsavedRecording ? (
+        <section
+          role="alert"
+          className="fixed right-4 bottom-4 z-[10001] w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-[#FECACA] bg-white p-4 shadow-xl"
+        >
+          <h2 className="text-[13px] font-semibold text-[#151D2B]">
+            Recording was not saved to the portal
+          </h2>
+          <p className="mt-1 break-words text-[12px] text-[#64748B]">
+            {recordingSaveError || 'The upload failed.'} The recording is still available on this screen.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={isRecordingBusy}
+              onClick={() => void recoverFailedRecording('retry')}
+              className="rounded-lg bg-[#016BE6] px-3 py-2 text-[12px] font-semibold text-white hover:bg-[#0056EF] disabled:opacity-60"
+            >
+              {isRecordingBusy ? 'Retrying…' : 'Retry upload'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void recoverFailedRecording('download')}
+              className="rounded-lg border border-[#E1E7EE] px-3 py-2 text-[12px] font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+            >
+              Download a copy
+            </button>
+          </div>
+        </section>
       ) : null}
 
       <div className="pointer-events-none fixed top-3 left-1/2 z-[10000] flex -translate-x-1/2 flex-wrap justify-center gap-2 px-2">

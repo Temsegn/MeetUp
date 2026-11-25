@@ -51,10 +51,10 @@ const envSchema = z.object({
   //    (development mode) so flows remain testable without a mail server.
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.string().optional().transform((v) => (v ? parseInt(v, 10) : undefined)),
-  SMTP_SECURE: z.string().optional().transform((v) => v === 'true'),
+  SMTP_SECURE: z.enum(['true', 'false']).optional(),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
-  EMAIL_FROM: z.string().default('MeetSpace <no-reply@meetspace.local>'),
+  EMAIL_FROM: z.string().optional(),
 
   // Rate limiting (raised: ICE/reconnect storms were locking users out of join)
   RATE_LIMIT_WINDOW_MS: z.string().default('900000').transform(Number), // 15 minutes
@@ -113,6 +113,16 @@ const cookieSecure =
     : data.COOKIE_SECURE === 'false'
       ? false
       : frontendUrl.startsWith('https://');
+const configuredEmailFrom = data.EMAIL_FROM?.trim();
+const emailFrom =
+  !configuredEmailFrom || /@[^@\s>]+\.local(?:>|$)/i.test(configuredEmailFrom)
+    ? data.SMTP_USER?.trim()
+      ? `Samtal <${data.SMTP_USER.trim()}>`
+      : 'Samtal <no-reply@samtal.cc>'
+    : configuredEmailFrom;
+const smtpSecure =
+  data.SMTP_SECURE === 'true' ||
+  (data.SMTP_SECURE === undefined && data.SMTP_PORT === 465);
 
 // In production, reject wildcard CORS explicitly
 if (data.NODE_ENV === 'production') {
@@ -127,6 +137,8 @@ export const env = {
   ...data,
   FRONTEND_URL: frontendUrl,
   GOOGLE_REDIRECT_URI: googleRedirectUri,
+  EMAIL_FROM: emailFrom,
+  SMTP_SECURE: smtpSecure,
   cookieSecure,
 };
 

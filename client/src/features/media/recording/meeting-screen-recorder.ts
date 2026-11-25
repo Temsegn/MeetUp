@@ -136,8 +136,8 @@ export class MeetingScreenRecorder {
     const mimeType = pickMimeType();
     const recorder = new MediaRecorder(combined, {
       mimeType,
-      // 2.5 Mbps: sharp for a meeting grid, half the upload size of 5 Mbps.
-      videoBitsPerSecond: 2_500_000,
+      // Reduce upload and playback size while retaining usable meeting detail.
+      videoBitsPerSecond: 1_800_000,
       audioBitsPerSecond: 128_000,
     });
     recorder.ondataavailable = (ev) => {

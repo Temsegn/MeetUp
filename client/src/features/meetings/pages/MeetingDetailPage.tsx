@@ -646,7 +646,7 @@ export function MeetingDetailPage() {
             <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-semibold">
               <span className="text-[#8A94A6]">Responses:</span>
               <span className="rounded-full bg-[#DCFCE7] px-2.5 py-1 text-[#15803D]">
-                Going {meeting.invitations.rsvp.accepted}
+                Accepted {meeting.invitations.rsvp.accepted}
               </span>
               <span className="rounded-full bg-[#F1F5F9] px-2.5 py-1 text-[#475569]">
                 Maybe {meeting.invitations.rsvp.tentative}
@@ -689,7 +689,7 @@ export function MeetingDetailPage() {
                       )}
                       title="Invitee's answer via the RSVP buttons in the email"
                     >
-                      {d.rsvp === 'accepted' ? 'Going' : d.rsvp === 'declined' ? 'Declined' : 'Maybe'}
+                      {d.rsvp === 'accepted' ? 'Accepted' : d.rsvp === 'declined' ? 'Declined' : 'Maybe'}
                     </span>
                   ) : null}
                   <span

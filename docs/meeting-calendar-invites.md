@@ -35,6 +35,8 @@ FRONTEND_URL=https://meet.samtal.cc
 ```
 
 - Gmail requires a Google **App Password** (2-Step Verification on).
+- `EMAIL_FROM` should be the authenticated `SMTP_USER` address or a sender alias authorized by your provider. If omitted, it defaults to `SMTP_USER`. Port 465 automatically enables TLS unless `SMTP_SECURE` is explicitly set; port 587 uses STARTTLS.
+- For Outlook/Microsoft 365, use the SMTP host and credentials enabled for that mailbox. Mailbox authentication alone cannot guarantee inbox delivery: the sender domain must also have valid SPF/DKIM/DMARC records, and messages may still be filtered as spam.
 - `FRONTEND_URL` must be the public MeetUp origin so join links in email/ICS are correct.
 - If `SMTP_HOST` is unset, meetings still save; invitation status shows failed with a console-only message.
 

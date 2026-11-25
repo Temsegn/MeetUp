@@ -44,8 +44,8 @@ export async function probeDurationSeconds(filePath: string): Promise<number> {
  *    smaller file; still visually lossless at typical webcam resolutions.
  *    Smaller file = faster first byte.
  *
- * 3. `-preset faster` (was veryfast)  — better compression than veryfast with
- *    acceptable encode time, reducing file size ~10–15 %.
+ * 3. `-preset veryfast`               — prioritize processing time; the
+ *    bitrate cap keeps output size bounded for downloads and playback.
  *
  * 4. `-tune zerolatency`              — disables lookahead, producing smaller
  *    initial keyframe intervals which lets the browser start rendering sooner
@@ -61,8 +61,8 @@ export async function probeDurationSeconds(filePath: string): Promise<number> {
  * 7. `-profile:v baseline -level 3.1` — broadest device compatibility (older
  *    Android, Smart TVs) while still supporting 1080p.
  *
- * 8. `-bufsize 2M -maxrate 2M`        — limits peak bitrate so the browser
- *    buffer fills quickly on constrained networks.
+ * 8. `-bufsize 3600k -maxrate 1800k`  — caps peak bitrate to reduce transfer
+ *    size while keeping enough buffer to avoid bitrate swings.
  *
  * 9. `-threads 0`                     — let ffmpeg use all available CPU cores.
  */
@@ -79,7 +79,7 @@ export async function convertToMp4(inputWebm: string, outputMp4: string): Promis
       // ── Video ──────────────────────────────────────────────────────────────
       '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,fps=30',
       '-c:v', 'libx264',
-      '-preset', 'faster',
+      '-preset', 'veryfast',
       '-crf', '26',
       '-profile:v', 'baseline',
       '-level', '3.1',
@@ -91,8 +91,8 @@ export async function convertToMp4(inputWebm: string, outputMp4: string): Promis
       // Tune for low-latency decode start
       '-tune', 'zerolatency',
       // Cap peak bitrate so the browser buffer fills quickly
-      '-bufsize', '2M',
-      '-maxrate', '2M',
+      '-bufsize', '3600k',
+      '-maxrate', '1800k',
 
       // ── Audio ──────────────────────────────────────────────────────────────
       '-c:a', 'aac',

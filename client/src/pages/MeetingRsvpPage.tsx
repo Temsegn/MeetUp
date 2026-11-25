@@ -32,7 +32,7 @@ const OPTIONS: Array<{
 ];
 
 const CONFIRMED: Record<RsvpResponse, string> = {
-  accepted: "You're going. The host can see your answer.",
+  accepted: 'You accepted the invitation. The host can see your answer.',
   tentative: "You said maybe. The host can see your answer.",
   declined: "You declined. The host can see your answer.",
 };
