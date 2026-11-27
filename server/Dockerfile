@@ -32,7 +32,7 @@ ENV MEDIASOUP_WORKER_BIN=/opt/mediasoup/mediasoup-worker
 
 COPY package.json package-lock.json ./
 RUN npm ci \
-    && node -e "const v=require('mediasoup/package.json').version; if (v!==process.env.MEDIASOUP_VERSION) { console.error('mediasoup '+v+' in package-lock.json but Dockerfile MEDIASOUP_VERSION='+process.env.MEDIASOUP_VERSION+' — update the Dockerfile ARG'); process.exit(1); }"
+    && node -e "const v=JSON.parse(require('fs').readFileSync('node_modules/mediasoup/package.json','utf8')).version; if (v!==process.env.MEDIASOUP_VERSION) { console.error('mediasoup '+v+' in package-lock.json but Dockerfile MEDIASOUP_VERSION='+process.env.MEDIASOUP_VERSION+' - update the Dockerfile ARG'); process.exit(1); } console.log('mediasoup '+v+' matches prebuilt worker');"
 
 COPY tsconfig.json ./
 COPY src ./src
