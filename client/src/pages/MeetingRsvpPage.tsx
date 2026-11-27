@@ -393,11 +393,10 @@ export function MeetingRsvpPage() {
                   <p className="mb-2 text-[12px] font-semibold text-[#64748B]">
                     {data.response ? 'Change your answer' : 'Will you attend?'}
                   </p>
-                  <div className="grid grid-cols-3 gap-2" role="group" aria-label="Your answer">
+                  <div className="grid grid-cols-2 gap-2" role="group" aria-label="Your answer">
                     {(
                       [
                         ['accepted', 'Accept', Check],
-                        ['tentative', 'Maybe', HelpCircle],
                         ['declined', 'Decline', X],
                       ] as const
                     ).map(([value, label, Icon]) => {
@@ -411,11 +410,13 @@ export function MeetingRsvpPage() {
                           onClick={() => void answer(value)}
                           className={cn(
                             'inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border text-[13px] font-semibold transition disabled:opacity-60',
-                            selected
-                              ? value === 'accepted'
+                            value === 'accepted'
+                              ? selected
                                 ? 'border-[#016BE6] bg-[#016BE6] text-white'
-                                : 'border-[#334155] bg-[#334155] text-white'
-                              : 'border-[#D6DEE8] bg-white text-[#334155] hover:border-[#B8C4D3]',
+                                : 'border-[#016BE6] bg-white text-[#016BE6] hover:bg-[#F0F6FF]'
+                              : selected
+                                ? 'border-[#DC2626] bg-[#FEF2F2] text-[#DC2626]'
+                                : 'border-[#FCA5A5] bg-white text-[#DC2626] hover:bg-[#FEF2F2]',
                           )}
                         >
                           {saving === value ? <Loader2 className="size-4 animate-spin" /> : <Icon className="size-4" />}

@@ -100,11 +100,7 @@ export function meetingInviteEmail(input: {
     '',
     ...(kind !== 'cancel' && input.rsvp
       ? [
-          `Accept:  ${input.rsvp.accept}`,
-          `Decline: ${input.rsvp.decline}`,
-          `Maybe:   ${input.rsvp.tentative}`,
-          '',
-          `Join the meeting: ${joinUrl}`,
+          `Accept invitation: ${input.rsvp.accept}`,
           '',
         ]
       : kind === 'cancel'
@@ -169,19 +165,8 @@ export function meetingInviteEmail(input: {
       </p>
       ${
         input.rsvp
-          ? `<table role="presentation" style="border-collapse:separate;border-spacing:0">
-        <tr>
-          <td style="padding:0 10px 0 0">
-            <a href="${escapeHtml(input.rsvp.accept)}" style="display:inline-block;background:#016BE6;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:10px;font-size:15px;font-weight:600">${input.isLive ? 'Accept &amp; join' : 'Accept'}</a>
-          </td>
-          <td>
-            <a href="${escapeHtml(input.rsvp.decline)}" style="display:inline-block;background:#ffffff;color:#334155;text-decoration:none;padding:11px 24px;border-radius:10px;border:1px solid #CBD5E1;font-size:15px;font-weight:600">Decline</a>
-          </td>
-        </tr>
-      </table>
-      <p style="color:#64748b;font-size:13px;line-height:1.5;margin:16px 0 0">
-        Not sure yet? <a href="${escapeHtml(input.rsvp.tentative)}" style="color:#016BE6;text-decoration:none">Reply maybe</a>
-        &nbsp;·&nbsp; <a href="${joinUrl}" style="color:#016BE6;text-decoration:none">Join without replying</a>
+          ? `<p style="margin:0">
+        <a href="${escapeHtml(input.rsvp.accept)}" style="display:inline-block;background:#016BE6;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:10px;font-size:15px;font-weight:600">Accept invitation</a>
       </p>`
           : `<p style="margin:0">
         <a href="${joinUrl}" style="display:inline-block;background:#016BE6;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:10px;font-size:15px;font-weight:600">Join meeting</a>
