@@ -5,6 +5,7 @@ import { Meeting } from '../../../database/models/Meeting.model';
 import { MeetingRsvp, type RsvpResponse } from '../../../database/models/MeetingRsvp.model';
 import { User } from '../../../database/models/User.model';
 import { NotFoundError, ValidationError } from '../../../shared/errors/AppError';
+import { buildGoogleCalendarUrl, meetingJoinUrl } from '../calendar/meeting-ics';
 
 /**
  * RSVP links in invitation emails.
@@ -65,16 +66,34 @@ export async function getRsvp(token: string) {
     MeetingRsvp.findOne({ meetingId: meeting._id, email }).lean(),
     User.findById(meeting.createdBy).select('name').lean(),
   ]);
+  const start = meeting.scheduledAt ?? meeting.startedAt ?? null;
+  const minutes = Math.max(1, Number(meeting.duration) || 30);
+  const end = start ? new Date(start.getTime() + minutes * 60_000) : null;
   return {
     email,
     meeting: {
       title: meeting.title || 'Meeting',
       hostName: host?.name || meeting.createdByName || 'Host',
-      scheduledAt: meeting.scheduledAt?.toISOString() ?? null,
+      scheduledAt: start?.toISOString() ?? null,
+      endsAt: end?.toISOString() ?? null,
       duration: meeting.duration ?? null,
       timezone: meeting.timezone ?? null,
+      location: meeting.location?.trim() || null,
+      description: meeting.description?.trim() || null,
+      type: meeting.type ?? null,
       status: meeting.status,
       roomId: meeting.roomId,
+      googleCalendarUrl:
+        start && end
+          ? buildGoogleCalendarUrl({
+              title: meeting.title || 'Meeting',
+              start,
+              end,
+              description: meeting.description ?? '',
+              location: meeting.location ?? '',
+              joinUrl: meetingJoinUrl(meeting.roomId, email),
+            })
+          : null,
     },
     response: rsvp?.response ?? null,
     respondedAt: rsvp?.respondedAt?.toISOString() ?? null,

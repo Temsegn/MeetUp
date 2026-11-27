@@ -688,23 +688,23 @@ export function MeetingDetailPage() {
                             ? 'bg-[#FEE2E2] text-[#B91C1C]'
                             : 'bg-[#F1F5F9] text-[#475569]',
                       )}
-                      title="Invitee's answer via the RSVP buttons in the email"
+                      title={d.rsvp === 'accepted' ? 'Accepted the invitation' : d.rsvp === 'declined' ? 'Declined the invitation' : 'Replied maybe'}
                     >
                       {d.rsvp === 'accepted' ? 'Accepted' : d.rsvp === 'declined' ? 'Declined' : 'Maybe'}
                     </span>
-                  ) : null}
+                  ) : (
                   <span
                     className={cn(
                       'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase',
                       d.status === 'accepted'
-                        ? 'bg-[#DCFCE7] text-[#15803D]'
+                        ? 'bg-[#E8F1FE] text-[#1A56DB]'
                         : d.status === 'failed'
                           ? 'bg-[#FEE2E2] text-[#DC2626]'
                           : 'bg-[#E2E8F0] text-[#475569]',
                     )}
                     title={
                       d.status === 'accepted'
-                        ? 'Delivered to the recipient’s mail server. This is not an RSVP.'
+                        ? 'Invitation delivered — waiting for their answer'
                         : undefined
                     }
                   >
@@ -717,6 +717,7 @@ export function MeetingDetailPage() {
                           ? 'Skipped'
                           : 'Pending'}
                   </span>
+                  )}
                 </li>
               ))}
             </ul>

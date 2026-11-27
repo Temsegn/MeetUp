@@ -55,7 +55,8 @@ export function meetingInviteEmail(input: {
   const kind = input.kind ?? 'invite';
   const tzNote = ` (${tz})`;
   const support = (input.supportEmail?.trim() || 'support@samtal.cc').toLowerCase();
-  const logo = input.logoUrl?.trim() || `${env.FRONTEND_URL}/favicon.svg`;
+  // favicon.svg doesn't exist (broken image in every email); use the PNG mark.
+  const logo = input.logoUrl?.trim() || `${env.FRONTEND_URL}/samtal-mark.png`;
 
   const subject =
     kind === 'cancel'
@@ -95,18 +96,20 @@ export function meetingInviteEmail(input: {
     '',
     kind === 'cancel'
       ? `This cancellation is for ${input.inviteeEmail}.`
-      : `This invitation is for ${input.inviteeEmail}. Open the link below, enter your name, and join.`,
-    kind === 'cancel' ? '' : joinUrl,
+      : `This invitation is for ${input.inviteeEmail}.`,
     '',
     ...(kind !== 'cancel' && input.rsvp
       ? [
-          'Will you attend?',
-          `  Yes:   ${input.rsvp.accept}`,
-          `  Maybe: ${input.rsvp.tentative}`,
-          `  No:    ${input.rsvp.decline}`,
+          `Accept:  ${input.rsvp.accept}`,
+          `Decline: ${input.rsvp.decline}`,
+          `Maybe:   ${input.rsvp.tentative}`,
+          '',
+          `Join the meeting: ${joinUrl}`,
           '',
         ]
-      : []),
+      : kind === 'cancel'
+        ? []
+        : [`Join the meeting: ${joinUrl}`, '']),
     'This is a no-reply email. Replies are not monitored.',
     `Support: ${support}`,
     '',
@@ -161,29 +164,29 @@ export function meetingInviteEmail(input: {
           ? `<p style="color:#475569;font-size:14px;line-height:1.55">
         This cancellation is for <strong>${escapeHtml(input.inviteeEmail)}</strong>.
       </p>`
-          : `<p style="color:#475569;font-size:14px;line-height:1.55">
+          : `<p style="color:#475569;font-size:14px;line-height:1.55;margin:0 0 18px">
         This invitation is for <strong>${escapeHtml(input.inviteeEmail)}</strong>.
-        Open the link, enter your name, and join — no account required.
-        A calendar invite is attached for Google Calendar, Outlook, and other apps.
-      </p>
-      <p style="margin:24px 0">
-        <a href="${joinUrl}" style="display:inline-block;background:#016BE6;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">
-          ${input.isLive ? 'Join meeting' : 'Open invitation'}
-        </a>
       </p>
       ${
         input.rsvp
-          ? `<p style="color:#334155;font-size:14px;font-weight:600;margin:20px 0 8px">Will you attend?</p>
-      <table style="border-collapse:separate;border-spacing:8px 0;margin:0 -8px">
+          ? `<table role="presentation" style="border-collapse:separate;border-spacing:0">
         <tr>
-          <td><a href="${escapeHtml(input.rsvp.accept)}" style="display:inline-block;border:1px solid #16A34A;color:#15803D;text-decoration:none;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:600">Yes</a></td>
-          <td><a href="${escapeHtml(input.rsvp.tentative)}" style="display:inline-block;border:1px solid #CBD5E1;color:#334155;text-decoration:none;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:600">Maybe</a></td>
-          <td><a href="${escapeHtml(input.rsvp.decline)}" style="display:inline-block;border:1px solid #DC2626;color:#B91C1C;text-decoration:none;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:600">No</a></td>
+          <td style="padding:0 10px 0 0">
+            <a href="${escapeHtml(input.rsvp.accept)}" style="display:inline-block;background:#016BE6;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:10px;font-size:15px;font-weight:600">${input.isLive ? 'Accept &amp; join' : 'Accept'}</a>
+          </td>
+          <td>
+            <a href="${escapeHtml(input.rsvp.decline)}" style="display:inline-block;background:#ffffff;color:#334155;text-decoration:none;padding:11px 24px;border-radius:10px;border:1px solid #CBD5E1;font-size:15px;font-weight:600">Decline</a>
+          </td>
         </tr>
-      </table>`
-          : ''
-      }
-      <p style="color:#94a3b8;font-size:12px;margin-top:24px">Or open: ${escapeHtml(joinUrl)}</p>`
+      </table>
+      <p style="color:#64748b;font-size:13px;line-height:1.5;margin:16px 0 0">
+        Not sure yet? <a href="${escapeHtml(input.rsvp.tentative)}" style="color:#016BE6;text-decoration:none">Reply maybe</a>
+        &nbsp;·&nbsp; <a href="${joinUrl}" style="color:#016BE6;text-decoration:none">Join without replying</a>
+      </p>`
+          : `<p style="margin:0">
+        <a href="${joinUrl}" style="display:inline-block;background:#016BE6;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:10px;font-size:15px;font-weight:600">Join meeting</a>
+      </p>`
+      }`
       }
       <hr style="border:none;border-top:1px solid #E2E8F0;margin:28px 0 16px" />
       <p style="color:#94a3b8;font-size:12px;margin:0 0 8px">This is a no-reply email. Replies are not monitored.</p>
