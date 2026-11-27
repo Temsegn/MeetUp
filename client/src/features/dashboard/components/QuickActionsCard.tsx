@@ -34,7 +34,7 @@ const ACTIONS = [
     label: 'Upload Recording',
     bg: 'bg-[#FFE8D6]',
     text: 'text-[#C2410C]',
-    to: '/app/recordings',
+    to: '/app/recordings?upload=1',
   },
 ] as const;
 

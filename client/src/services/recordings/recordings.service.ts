@@ -92,41 +92,29 @@ export const recordingsService = {
   },
 
   /**
-   * Build a direct streaming URL so the browser's <video> element
-   * can use HTTP range requests and start playback immediately without
-   * buffering the entire file first.
-   *
-   * The access token is embedded as a query param because <video src> cannot
-   * send custom headers. The server stream route accepts ?token= as an
-   * alternative to the Authorization Bearer header.
-   *
-   * This method is synchronous — no network call, just string construction.
+   * URLs for <video src> / poster <img src>, which can't send headers.
+   * They carry a short-lived media token scoped to this one recording —
+   * never the user's access token.
    */
-  getStreamDirectUrl(workspaceId: string | null | undefined, id: string): string {
-    const qs = new URLSearchParams();
+  async getMediaUrls(
+    workspaceId: string | null | undefined,
+    id: string,
+  ): Promise<{ stream: string; poster: string; expiresAt: string }> {
+    const headers: Record<string, string> = { ...workspaceHeader(workspaceId) };
     const token = getAccessToken();
-    if (token) qs.set('token', token);
-    if (workspaceId) qs.set('wsid', workspaceId);
-    const query = qs.toString() ? `?${qs}` : '';
-    return `${API_URL}/recordings/${id}/stream${query}`;
-  },
-
-  /**
-   * Build a direct URL for the poster/thumbnail image of a recording.
-   *
-   * The poster is a JPEG first-frame thumbnail stored alongside the MP4.
-   * The server returns 204 No Content when the poster isn't ready yet —
-   * in that case the <video> element falls back to its default black frame.
-   *
-   * This method is synchronous — no network call.
-   */
-  getPosterUrl(workspaceId: string | null | undefined, id: string): string {
-    const qs = new URLSearchParams();
-    const token = getAccessToken();
-    if (token) qs.set('token', token);
-    if (workspaceId) qs.set('wsid', workspaceId);
-    const query = qs.toString() ? `?${qs}` : '';
-    return `${API_URL}/recordings/${id}/poster${query}`;
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const res = await fetch(`${API_URL}/recordings/${encodeURIComponent(id)}/media-token`, {
+      headers,
+      credentials: 'include',
+    });
+    if (!res.ok) throw new ApiError('Could not authorise playback.', res.status);
+    const { token: mt, expiresAt } = (await res.json()) as { token: string; expiresAt: string };
+    const q = `?mt=${encodeURIComponent(mt)}`;
+    return {
+      stream: `${API_URL}/recordings/${encodeURIComponent(id)}/stream${q}`,
+      poster: `${API_URL}/recordings/${encodeURIComponent(id)}/poster${q}`,
+      expiresAt,
+    };
   },
 
   /**
@@ -160,26 +148,20 @@ export const recordingsService = {
   },
 
   /**
-   * Trigger a browser file-save using a direct URL to the server's attachment
-   * endpoint. The access token is passed as ?token= so the browser can
-   * authenticate without a custom header — this lets the browser stream
-   * straight to disk and show its native download progress immediately,
-   * instead of buffering the entire file in memory first.
+   * Start a native browser download (immediate, with the browser's own
+   * progress UI — nothing is buffered in page memory). The link carries a
+   * short-lived media token for this one recording, never the access token.
    */
   async download(
     workspaceId: string | null | undefined,
     id: string,
     filename = 'recording.mp4',
   ): Promise<void> {
-    const qs = new URLSearchParams();
-    qs.set('download', '1');
-    const token = getAccessToken();
-    if (token) qs.set('token', token);
-    if (workspaceId) qs.set('wsid', workspaceId);
-    const url = `${API_URL}/recordings/${id}/stream?${qs}`;
+    const { stream } = await this.getMediaUrls(workspaceId, id);
     const a = document.createElement('a');
-    a.href = url;
+    a.href = `${stream}&download=1`;
     a.download = filename.endsWith('.mp4') ? filename : `${filename}.mp4`;
+    a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();
     a.remove();

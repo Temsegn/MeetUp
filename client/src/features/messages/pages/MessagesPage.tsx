@@ -476,9 +476,7 @@ export function MessagesPage() {
       : peerMember
         ? peerMember.role === 'admin'
           ? 'Workspace admin'
-          : peerMember.role === 'admin'
-            ? 'Admin'
-            : 'Member'
+          : 'Member'
         : null;
   const detailOpen = showDetail && showingComposer;
 

@@ -12,6 +12,7 @@ import {
   STATUS_META,
   type ListedMeeting,
 } from '../data/meetings.data';
+import { showToast } from '../../../lib/toast';
 
 const PAGE_SIZES = [5, 10, 20] as const;
 
@@ -84,7 +85,7 @@ export function MeetingsList({ meetings, filterKey = '', onChanged }: Props) {
       setCancelTarget(null);
       onChanged?.();
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : 'Could not cancel meeting.');
+      showToast(err instanceof Error ? err.message : 'Could not cancel meeting.');
       // The meeting likely changed state (e.g. already ended) — refresh so the
       // list stops showing it as live/upcoming.
       setCancelTarget(null);

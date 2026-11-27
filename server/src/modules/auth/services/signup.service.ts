@@ -39,7 +39,20 @@ function teamSizeToCapacity(teamSize: string): number {
   return 100;
 }
 
-export function createSignupService(deps: AuthDeps = authRepository) {
+/** Creates/finds the user's workspace; returns its display name for emails. */
+export type SignupWorkspaceBootstrap = (user: UserRecord) => Promise<{ organizationName?: string }>;
+
+const defaultWorkspaceBootstrap: SignupWorkspaceBootstrap = async (user) => {
+  const { workspaceId } = await ensureWorkspaceForUser(user);
+  const { Workspace } = await import('../../../database/models/Workspace.model');
+  const ws = await Workspace.findById(workspaceId).lean();
+  return { organizationName: ws?.name ?? user.department?.trim() ?? undefined };
+};
+
+export function createSignupService(
+  deps: AuthDeps = authRepository,
+  bootstrapWorkspace: SignupWorkspaceBootstrap = defaultWorkspaceBootstrap,
+) {
   const sessions = createSessionService(deps);
 
   return {
@@ -106,10 +119,7 @@ export function createSignupService(deps: AuthDeps = authRepository) {
         tokenHash: hashToken(rawToken),
         expiresAt: new Date(Date.now() + EMAIL_VERIFICATION_TOKEN_TTL_SECONDS * 1000),
       });
-      const { workspaceId } = await ensureWorkspaceForUser(user);
-      const { Workspace } = await import('../../../database/models/Workspace.model');
-      const ws = await Workspace.findById(workspaceId).lean();
-      const organizationName = ws?.name ?? user.department?.trim() ?? undefined;
+      const { organizationName } = await bootstrapWorkspace(user);
 
       await safeSend(
         () => emailService.send({ to: user.email, ...verificationEmail(user, rawToken) }),

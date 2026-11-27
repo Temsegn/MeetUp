@@ -8,11 +8,14 @@ export async function resolveDurationSeconds(rec: {
   _id: Types.ObjectId;
   durationSeconds?: number | null;
   storageKey?: string | null;
+  status?: string | null;
 }): Promise<number> {
   if (rec.durationSeconds && rec.durationSeconds > 0) {
     return Math.floor(rec.durationSeconds);
   }
-  if (!rec.storageKey) return 0;
+  // Still converting: the background job sets the duration when it finishes.
+  // Probing here would spawn ffprobe on every list poll.
+  if (!rec.storageKey || rec.status === 'processing') return 0;
 
   const relKey = rec.storageKey.replace(/^recordings\//, '');
   const absPath = storage.pathFor('recordings', relKey);

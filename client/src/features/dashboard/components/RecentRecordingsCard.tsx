@@ -16,6 +16,7 @@ import {
   DASHBOARD_RECORDING_ROW_CLASS,
   DASHBOARD_RECORDING_THUMB_CLASS,
 } from './dashboardListStyles';
+import { showToast } from '../../../lib/toast';
 
 function formatBytes(n?: number) {
   if (!n || n <= 0) return '0 B';
@@ -47,7 +48,7 @@ export function RecentRecordingsCard() {
     try {
       await recordingsService.download(activeWorkspace.workspaceId, id, title);
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : 'Download failed.');
+      showToast(err instanceof Error ? err.message : 'Download failed.');
     } finally {
       setDownloadingId(null);
     }
@@ -97,7 +98,7 @@ export function RecentRecordingsCard() {
               await rename(renameTarget.id, next);
               setRenameTarget(null);
             } catch (err) {
-              window.alert(err instanceof Error ? err.message : 'Could not rename recording.');
+              showToast(err instanceof Error ? err.message : 'Could not rename recording.');
             } finally {
               setRenaming(false);
             }

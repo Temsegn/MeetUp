@@ -36,7 +36,10 @@ function dateLabel(iso: string): string {
 
 function scrollParentToBottom(
   el: HTMLDivElement | null,
-  virtualizer: { scrollToIndex: (i: number, opts?: { align?: string }) => void; getTotalSize: () => number },
+  virtualizer: {
+    scrollToIndex: (i: number, opts?: { align?: 'start' | 'center' | 'end' | 'auto' }) => void;
+    getTotalSize: () => number;
+  },
   lastIndex: number,
 ) {
   if (!el || lastIndex < 0) return;

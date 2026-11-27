@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MeetingScreenRecorder } from './meeting-screen-recorder';
-import { getAccessToken, refreshSession, notifySessionExpired } from '../../../services/auth/auth.service';
-import { API_URL } from '../../../lib/apiUrl';
+import { uploadRecordingChunked } from '../../../lib/chunked-upload';
 
 
 interface UseMeetingScreenRecorderOptions {
@@ -29,66 +28,22 @@ interface SaveRecordingResponse {
 
 type StopRecordingResult = 'saved' | 'empty' | 'upload-failed' | 'stop-failed' | 'idle';
 
+/** Resumable chunked upload — survives proxy size limits, timeouts and blips. */
 async function uploadRecording(
   roomId: string,
   blob: Blob,
   workspaceId?: string | null,
 ): Promise<SaveRecordingResponse> {
-  const doFetch = async () => {
-    const token = getAccessToken() ?? '';
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': blob.type || 'video/webm',
-    };
-    if (workspaceId) headers['X-Workspace-Id'] = workspaceId;
-
-    return fetch(`${API_URL}/recordings/${encodeURIComponent(roomId)}`, {
-      method: 'POST',
-      headers,
-      credentials: 'include',
-      body: blob,
-    });
+  const saved = await uploadRecordingChunked({ roomId, blob, workspaceId });
+  return {
+    success: true,
+    path: saved.path,
+    relativePath: saved.path,
+    filename: saved.filename,
+    bytes: saved.bytes || blob.size,
+    recordingId: saved.recordingId,
+    status: saved.status,
   };
-
-  const attempt = async (): Promise<Response> => {
-    try {
-      return await doFetch();
-    } catch {
-      throw new Error(
-        'Failed to reach the server. Check that the backend is running and VITE_API_URL is correct.',
-      );
-    }
-  };
-
-  let res = await attempt();
-
-  if (res.status === 401) {
-    const refreshed = await refreshSession();
-    if (refreshed) {
-      try {
-        res = await doFetch();
-      } catch {
-        throw new Error('Failed to upload recording after refreshing your session.');
-      }
-    } else {
-      notifySessionExpired();
-      throw new Error('Your session has expired. Please sign in again.');
-    }
-  }
-
-  // One retry when the API was briefly unreachable (restart / bad gateway).
-  // Not on 504/500: the server may already have the file — a blind re-upload
-  // would duplicate the recording.
-  if (res.status === 502 || res.status === 503) {
-    await new Promise((r) => window.setTimeout(r, 800));
-    res = await attempt();
-  }
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error((data as { error?: string }).error || `Upload failed (${res.status})`);
-  }
-  return data as SaveRecordingResponse;
 }
 
 function downloadBlobLocally(blob: Blob, roomId: string) {

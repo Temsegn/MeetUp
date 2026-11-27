@@ -5,6 +5,7 @@ import {
   ApiError,
   DEFAULT_USER_SETTINGS,
   type UserSettings,
+  type UserSettingsPatch,
 } from '../../../services/auth/auth.service';
 import { compressImageToDataUrl } from '../../../lib/compressImage';
 
@@ -110,7 +111,7 @@ export function useSettings() {
   }, [name, phone, jobTitle, department, pendingAvatar, setUser, showToast]);
 
   const patchSettings = useCallback(
-    async (patch: Partial<UserSettings>, optimistic?: UserSettings) => {
+    async (patch: UserSettingsPatch, optimistic?: UserSettings) => {
       const previous = settings;
       if (optimistic) setSettings(optimistic);
       setSettingsBusy(true);

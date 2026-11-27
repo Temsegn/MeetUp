@@ -14,7 +14,7 @@ const ctx = { ip: IP, userAgent: UA };
 describe('logout', () => {
   it('revokes the session that owns the presented refresh token', async () => {
     const { deps, state } = makeStubDeps();
-    const { password } = await seedUser(deps);
+    const { password } = await seedUser(deps, { verified: true });
     const { session } = await createLoginService(deps).login({
       email: 'test@example.com', password, rememberMe: false, ctx,
     });
@@ -32,7 +32,7 @@ describe('logout', () => {
 
   it('is a no-op for an unknown/absent token (cookie clearing handles it)', async () => {
     const { deps } = makeStubDeps();
-    await seedUser(deps);
+    await seedUser(deps, { verified: true });
     await createLogoutService(deps).logout({ refreshToken: 'unknown-token', ctx });
     await createLogoutService(deps).logout({ ctx });
     // No throw is the assertion.
@@ -41,7 +41,7 @@ describe('logout', () => {
 
   it('logout-all revokes every session for the user', async () => {
     const { deps, state } = makeStubDeps();
-    const { password } = await seedUser(deps);
+    const { password } = await seedUser(deps, { verified: true });
     const svc = createLoginService(deps);
 
     const a = await svc.login({ email: 'test@example.com', password, rememberMe: false, ctx });
@@ -57,7 +57,7 @@ describe('logout', () => {
 
   it('logout-all revokes the current session too (fresh cookie after re-login)', async () => {
     const { deps, state } = makeStubDeps();
-    const { user, password } = await seedUser(deps);
+    const { user, password } = await seedUser(deps, { verified: true });
     const { session } = await createLoginService(deps).login({
       email: user.email, password, rememberMe: false, ctx,
     });

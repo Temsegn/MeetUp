@@ -1,6 +1,8 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { createReadStream, createWriteStream, promises as fsp } from 'fs';
 import { randomUUID } from 'crypto';
+import path from 'path';
+import { env } from '../../config/env';
 import { Transform } from 'stream';
 import { pipeline } from 'stream/promises';
 import { Types } from 'mongoose';
@@ -8,34 +10,57 @@ import { requireWorkspace } from '../workspace/workspace.middleware';
 import { authenticate } from '../auth/middleware/authenticate.middleware';
 import { AuthRequest } from '../auth/auth.types';
 import { Recording } from '../../database/models/Recording.model';
+import { User } from '../../database/models/User.model';
 import { storage } from '../../infrastructure/storage/local.storage';
 import { NotFoundError, ForbiddenError, AppError } from '../../shared/errors/AppError';
 import { hasMinRole } from '../workspace/workspace.types';
 import { createRecordingsController } from './controllers/recordings.controller';
 import { RoomIdParamsSchema, validateParams } from './recordings.validation';
 import { authRepository } from '../auth/auth.repository';
-import { tokenService } from '../auth/services/token.service';
 import { listMeetingParticipants } from '../meetings/services/meeting-participants.service';
 import { resolveDurationSeconds } from './recordings.duration';
+import { createMediaToken, verifyMediaToken } from './media-token';
+import { createUploadSessionRouter } from './upload-sessions';
 import { logger } from '../../infrastructure/logging/logger';
+
+type UserLite = { id: string; name: string; avatarUrl?: string | null; avatarColor?: string | null };
+
+/** One query for every user referenced by a page of recordings (avoids N+1). */
+async function loadUsers(ids: Iterable<string>): Promise<Map<string, UserLite>> {
+  const valid = [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id));
+  if (valid.length === 0) return new Map();
+  const rows = await User.find({ _id: { $in: valid } }).select('name avatarUrl avatarColor').lean();
+  return new Map(
+    rows.map((u) => [
+      String(u._id),
+      { id: String(u._id), name: u.name, avatarUrl: u.avatarUrl ?? null, avatarColor: u.avatarColor ?? null },
+    ]),
+  );
+}
+
+function findUser(id: string, users?: Map<string, UserLite>) {
+  if (users) return Promise.resolve(users.get(id) ?? null);
+  return authRepository.findUserById(id);
+}
 
 async function enrichParticipants(
   participants:
     | Array<{ userId?: string; name?: string; avatarUrl?: string | null }>
     | undefined,
+  users?: Map<string, UserLite>,
 ) {
   const list = participants ?? [];
   if (list.length === 0) return [];
   // Bug 3 fix: only call findUserById for entries that actually have a userId.
   // Guest/anonymous participants have no userId — we must preserve their stored
   // name directly instead of letting the lookup return null and losing them.
-  const users = await Promise.all(
+  const found = await Promise.all(
     list.map((p) =>
-      p.userId ? authRepository.findUserById(p.userId) : Promise.resolve(null),
+      p.userId ? findUser(p.userId, users) : Promise.resolve(null),
     ),
   );
   return list.map((p, i) => {
-    const u = users[i];
+    const u = found[i];
     return {
       userId: p.userId,
       // Prefer the DB user record; fall back to the stored name from the
@@ -52,11 +77,11 @@ async function resolveRecordingParticipants(r: {
   participants?: Array<{ userId?: string; name?: string; avatarUrl?: string | null }>;
   meetingId?: Types.ObjectId | null;
   sharedBy?: Types.ObjectId | null;
-}) {
+}, users?: Map<string, UserLite>) {
   // Bug 3 fix: enrichParticipants now preserves guest entries (no userId),
   // so the only time we need to fall back is when the stored array is truly
   // empty (recording was saved before the participant snapshot was added).
-  let participants = await enrichParticipants(r.participants);
+  let participants = await enrichParticipants(r.participants, users);
 
   // Only query the live roster when we have nothing stored at all.
   if (participants.length === 0 && r.meetingId) {
@@ -84,9 +109,9 @@ async function resolveRecordingParticipants(r: {
   return participants;
 }
 
-async function resolveSharedBy(sharedBy?: Types.ObjectId | null) {
+async function resolveSharedBy(sharedBy?: Types.ObjectId | null, users?: Map<string, UserLite>) {
   if (!sharedBy) return null;
-  const u = await authRepository.findUserById(String(sharedBy));
+  const u = await findUser(String(sharedBy), users);
   if (!u) {
     return {
       userId: String(sharedBy),
@@ -106,6 +131,9 @@ async function resolveSharedBy(sharedBy?: Types.ObjectId | null) {
 const router = Router();
 const legacyController = createRecordingsController();
 
+// Chunked/resumable uploads — must be registered before POST '/:roomId'.
+router.use(createUploadSessionRouter());
+
 // ── List recordings (workspace-scoped) ──────────────────────────────────────
 router.get('/', requireWorkspace('member'), async (req: AuthRequest, res) => {
   const q = req.query as Record<string, string>;
@@ -121,6 +149,13 @@ router.get('/', requireWorkspace('member'), async (req: AuthRequest, res) => {
     Recording.countDocuments(filter),
   ]);
 
+  const users = await loadUsers(
+    rows.flatMap((r) => [
+      ...(r.participants ?? []).map((p) => String(p.userId ?? '')),
+      String(r.sharedBy ?? ''),
+    ]),
+  );
+
   const recordings = await Promise.all(
     rows.map(async (r) => ({
       id: String(r._id),
@@ -133,8 +168,8 @@ router.get('/', requireWorkspace('member'), async (req: AuthRequest, res) => {
       views: r.views,
       status: r.status,
       createdAt: r.createdAt.toISOString(),
-      participants: await resolveRecordingParticipants(r),
-      sharedBy: await resolveSharedBy(r.sharedBy),
+      participants: await resolveRecordingParticipants(r, users),
+      sharedBy: await resolveSharedBy(r.sharedBy, users),
     })),
   );
 
@@ -245,52 +280,47 @@ router.get('/:id', requireWorkspace('member'), async (req: AuthRequest, res) => 
 
 // ── Stream / download recording ──────────────────────────────────────────────
 //
-// Bug 2 fix: also accept a short-lived access token in the `?token=` query
-// param so the browser's <video src="..."> element can stream without needing
-// a custom Authorization header. The existing Bearer-header path is unchanged.
-//
-// Middleware order:
-//   1. If ?token= is present, verify it and inject req.user before the normal
-//      requireWorkspace check runs.
-//   2. If no token query param, requireWorkspace will rely on the Authorization
-//      header set by the authenticate middleware applied earlier in the chain.
-async function injectTokenQueryAuth(
+// <video src> / <img src> can't send an Authorization header. They carry a
+// short-lived media token (`?mt=`) scoped to ONE recording instead of the
+// user's access token (which used to end up in logs and browser history).
+// Bearer-header requests (download, probes) still go through requireWorkspace.
+
+/** GET /:id/media-token — signed, read-only URL credential for this recording. */
+router.get('/:id/media-token', requireWorkspace('member'), async (req: AuthRequest, res) => {
+  const rec = await Recording.findById(String(req.params['id'] ?? '')).select('workspaceId').lean();
+  if (!rec) throw new NotFoundError('Recording');
+  if (String(rec.workspaceId) !== req.workspaceId) throw new ForbiddenError();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(
+    createMediaToken({
+      recordingId: String(rec._id),
+      workspaceId: String(rec.workspaceId),
+      userId: req.user!.id,
+    }),
+  );
+});
+
+/** Accept `?mt=` media tokens; otherwise fall back to normal workspace auth. */
+function mediaAuth(
   req: AuthRequest,
   res: import('express').Response,
   next: import('express').NextFunction,
-): Promise<void> {
-  const queryToken = String(req.query.token ?? '').trim();
-  const wsid = String(req.query.wsid ?? '').trim();
-
-  if (!queryToken) {
-    next();
+): void {
+  const mt = String(req.query.mt ?? '').trim();
+  if (!mt) {
+    void requireWorkspace('member')(req, res, next);
     return;
   }
-
-  try {
-    const payload = tokenService.verifyAccessToken(queryToken);
-    const user = await authRepository.findUserById(payload.userId);
-    if (!user) {
-      res.status(401).json({ error: 'Account not found.', code: 'USER_NOT_FOUND' });
-      return;
-    }
-    req.user = user;
-    // Inject a synthetic Authorization header so the `authenticate` call
-    // inside requireWorkspace finds a valid Bearer token and does not reject
-    // the request. Without this, requireWorkspace re-runs authenticate on
-    // the empty Authorization header and returns 401.
-    req.headers['authorization'] = `Bearer ${queryToken}`;
-    // Inject the workspace id so requireWorkspace can resolve it
-    if (wsid) {
-      req.headers['x-workspace-id'] = wsid;
-    }
-    next();
-  } catch {
-    res.status(401).json({ error: 'Invalid or expired token.', code: 'INVALID_TOKEN' });
+  const grant = verifyMediaToken(mt, String(req.params['id'] ?? ''));
+  if (!grant) {
+    res.status(401).json({ error: 'This playback link expired. Reload the page.', code: 'MEDIA_TOKEN_INVALID' });
+    return;
   }
+  req.workspaceId = grant.workspaceId;
+  next();
 }
 
-router.get('/:id/stream', injectTokenQueryAuth, requireWorkspace('member'), async (req: AuthRequest, res) => {
+router.get('/:id/stream', mediaAuth, async (req: AuthRequest, res) => {
   const rec = await Recording.findById(String(req.params['id'] ?? '')).lean();
   if (!rec) throw new NotFoundError('Recording');
   if (String(rec.workspaceId) !== req.workspaceId) throw new ForbiddenError();
@@ -379,13 +409,22 @@ router.get('/:id/stream', injectTokenQueryAuth, requireWorkspace('member'), asyn
     res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
   }
 
+  // Fast path: nginx serves the file itself (sendfile, native Range, no
+  // temp-file spooling through the proxy chain). Auth already happened here.
+  if (sendViaAccel(res, absPath)) return;
+
   if (range && !asDownload) {
     const parts = range.replace(/bytes=/, '').split('-');
     const start = parseInt(parts[0], 10);
-    const defaultChunk = 2 * 1024 * 1024; // 2 MB
-    const end = parts[1]
-      ? parseInt(parts[1], 10)
-      : Math.min(start + defaultChunk - 1, fileSize - 1);
+    if (!Number.isFinite(start) || start >= fileSize) {
+      res.setHeader('Content-Range', `bytes */${fileSize}`);
+      res.status(416).end();
+      return;
+    }
+    // Open-ended ranges ("bytes=N-") stream to the end. Capping them at 2 MB
+    // forced the browser into hundreds of round-trips through two proxies
+    // during playback, which is what made recordings slow to play.
+    const end = parts[1] ? Math.min(parseInt(parts[1], 10), fileSize - 1) : fileSize - 1;
     const chunkSize = end - start + 1;
     res.setHeader('Content-Range', `bytes ${start}-${end}/${fileSize}`);
     res.setHeader('Content-Length', chunkSize);
@@ -397,12 +436,29 @@ router.get('/:id/stream', injectTokenQueryAuth, requireWorkspace('member'), asyn
   }
 });
 
+/**
+ * Hand a file under the recordings bucket to nginx (X-Accel-Redirect).
+ * Returns false (caller streams it) when not configured or outside the bucket.
+ */
+function sendViaAccel(res: import('express').Response, absPath: string): boolean {
+  const prefix = env.RECORDINGS_ACCEL_PREFIX?.trim();
+  if (!prefix) return false;
+  const rel = path.relative(storage.dir('recordings'), absPath);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  const encoded = rel.split(path.sep).map(encodeURIComponent).join('/');
+  res.removeHeader('Content-Length');
+  res.removeHeader('ETag');
+  res.setHeader('X-Accel-Redirect', `${prefix.replace(/\/+$/, '')}/${encoded}`);
+  res.status(200).end();
+  return true;
+}
+
 // ── Poster / thumbnail image ─────────────────────────────────────────────────
 // GET /:id/poster  — serves a pre-generated JPEG thumbnail (first frame).
 // The poster is stored alongside the MP4 as poster.jpg in the same directory.
 // If the file doesn't exist yet (legacy recording or extraction still pending)
 // we return 204 No Content so the player gracefully falls back to a black frame.
-router.get('/:id/poster', injectTokenQueryAuth, requireWorkspace('member'), async (req: AuthRequest, res) => {
+router.get('/:id/poster', mediaAuth, async (req: AuthRequest, res) => {
   const rec = await Recording.findById(String(req.params['id'] ?? '')).lean();
   if (!rec) throw new NotFoundError('Recording');
   if (String(rec.workspaceId) !== req.workspaceId) throw new ForbiddenError();

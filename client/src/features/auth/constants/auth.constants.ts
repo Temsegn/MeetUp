@@ -35,6 +35,12 @@ export const AUTH_COPY = {
   signUp: {
     title: 'Create your account',
     subtitle: 'Start your journey with Samtal and experience smarter collaboration.',
+    feature1Title: 'All-in-one platform',
+    feature1Body: 'Manage meetings, recordings, tasks, and teams in one place.',
+    feature2Title: 'Secure & reliable',
+    feature2Body: 'Enterprise-grade security to keep your data safe and compliant.',
+    feature3Title: 'Insights that matter',
+    feature3Body: 'Powerful reports and analytics to help you make better decisions.',
     formTitle: 'Sign up',
     firstNameLabel: 'First name',
     firstNamePlaceholder: 'Enter your first name',

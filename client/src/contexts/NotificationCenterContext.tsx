@@ -122,7 +122,7 @@ export function NotificationCenterProvider({ children }: { children: React.React
       }
     };
 
-    let intervalId: ReturnType<typeof setInterval> | null = window.setInterval(
+    let intervalId: number | null = window.setInterval(
       () => void sync(),
       NOTIFICATION_POLL_MS,
     );

@@ -283,6 +283,7 @@ export const useMeeting = (
         participantId: string;
         rtpCapabilities: unknown;
         creatorId: string | null;
+        muteOnEntry?: boolean;
         simulcastEncodings?: object[];
         screenShareEncodings?: object[];
       },

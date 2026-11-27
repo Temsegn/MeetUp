@@ -14,6 +14,8 @@ export interface UploadRecordingInput {
   /** Absolute path of the uploaded WebM (streamed to disk by the route). */
   filePath: string;
   workspaceId?: string | null;
+  /** Title for manual uploads (meeting recordings use the meeting title). */
+  title?: string | null;
   /** Optional: pass the meeting ID from the client so participants can be
    *  resolved even when the Meeting document has already been deleted. */
   meetingId?: string | null;

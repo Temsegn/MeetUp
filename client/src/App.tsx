@@ -12,51 +12,52 @@ import {
   SetInvitePasswordPage,
   OAuthCallbackPage,
 } from './features/auth';
-import { SecuritySettingsPage } from './pages/SecuritySettingsPage';
 import { MarketingLayout } from './features/landing';
-import { HomePage } from './pages/HomePage';
-import { MeetingRsvpPage } from './pages/MeetingRsvpPage';
-import {
-  AppShellLayout,
-  AdminOverviewPage,
-  DashboardPage,
-  RecordingsPage,
-  RecordingDetailPage,
-} from './features/dashboard';
-import { SettingsPage } from './features/settings';
-import { CalendarPage } from './features/calendar';
-import { ReportsPage } from './features/reports';
-import { AiInsightsPage } from './features/ai-insights';
-import { MessagesPage } from './features/messages';
-import { NotificationsPage } from './features/notifications';
-import { MeetingsPage, MeetingDetailPage } from './features/meetings';
-import { LiveMeetingPage } from './features/meeting-room';
-import { TemplatesPage } from './features/templates';
-import {
-  BillingPage,
-  InvoiceDetailPage,
-  ContactsPage,
-  InviteJoinPage,
-} from './features/workspace';
-import {
-  AdminGuard,
-  AdminLayout,
-  AdminOverviewPage as PlatformAdminOverviewPage,
-  AdminWorkspacesPage,
-  AdminCreateWorkspacePage,
-  AdminWorkspaceDetailPage,
-  AdminUsersPage,
-  AdminCreateUserPage,
-  AdminUserDetailPage,
-  AdminPlansPage,
-  AdminSubscriptionsPage,
-  AdminBillingPage,
-  AdminInvoicesPage,
-  AdminInvoiceDetailPage,
-  AdminAuditLogsPage,
-  AdminSystemSettingsPage,
-} from './features/admin';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
+/** Route-level code splitting: each feature area loads on first visit. */
+function lazyNamed<M extends Record<string, unknown>>(loader: () => Promise<M>, name: keyof M) {
+  return React.lazy(async () => ({ default: (await loader())[name] as React.ComponentType<any> }));
+}
+
+const SecuritySettingsPage = lazyNamed(() => import('./pages/SecuritySettingsPage'), 'SecuritySettingsPage');
+const HomePage = lazyNamed(() => import('./pages/HomePage'), 'HomePage');
+const MeetingRsvpPage = lazyNamed(() => import('./pages/MeetingRsvpPage'), 'MeetingRsvpPage');
+const AppShellLayout = lazyNamed(() => import('./features/dashboard'), 'AppShellLayout');
+const AdminOverviewPage = lazyNamed(() => import('./features/dashboard'), 'AdminOverviewPage');
+const DashboardPage = lazyNamed(() => import('./features/dashboard'), 'DashboardPage');
+const RecordingsPage = lazyNamed(() => import('./features/dashboard'), 'RecordingsPage');
+const RecordingDetailPage = lazyNamed(() => import('./features/dashboard'), 'RecordingDetailPage');
+const SettingsPage = lazyNamed(() => import('./features/settings'), 'SettingsPage');
+const CalendarPage = lazyNamed(() => import('./features/calendar'), 'CalendarPage');
+const ReportsPage = lazyNamed(() => import('./features/reports'), 'ReportsPage');
+const AiInsightsPage = lazyNamed(() => import('./features/ai-insights'), 'AiInsightsPage');
+const MessagesPage = lazyNamed(() => import('./features/messages'), 'MessagesPage');
+const NotificationsPage = lazyNamed(() => import('./features/notifications'), 'NotificationsPage');
+const MeetingsPage = lazyNamed(() => import('./features/meetings'), 'MeetingsPage');
+const MeetingDetailPage = lazyNamed(() => import('./features/meetings'), 'MeetingDetailPage');
+const LiveMeetingPage = lazyNamed(() => import('./features/meeting-room'), 'LiveMeetingPage');
+const TemplatesPage = lazyNamed(() => import('./features/templates'), 'TemplatesPage');
+const BillingPage = lazyNamed(() => import('./features/workspace'), 'BillingPage');
+const InvoiceDetailPage = lazyNamed(() => import('./features/workspace'), 'InvoiceDetailPage');
+const ContactsPage = lazyNamed(() => import('./features/workspace'), 'ContactsPage');
+const InviteJoinPage = lazyNamed(() => import('./features/workspace'), 'InviteJoinPage');
+const AdminGuard = lazyNamed(() => import('./features/admin'), 'AdminGuard');
+const AdminLayout = lazyNamed(() => import('./features/admin'), 'AdminLayout');
+const PlatformAdminOverviewPage = lazyNamed(() => import('./features/admin'), 'AdminOverviewPage');
+const AdminWorkspacesPage = lazyNamed(() => import('./features/admin'), 'AdminWorkspacesPage');
+const AdminCreateWorkspacePage = lazyNamed(() => import('./features/admin'), 'AdminCreateWorkspacePage');
+const AdminWorkspaceDetailPage = lazyNamed(() => import('./features/admin'), 'AdminWorkspaceDetailPage');
+const AdminUsersPage = lazyNamed(() => import('./features/admin'), 'AdminUsersPage');
+const AdminCreateUserPage = lazyNamed(() => import('./features/admin'), 'AdminCreateUserPage');
+const AdminUserDetailPage = lazyNamed(() => import('./features/admin'), 'AdminUserDetailPage');
+const AdminPlansPage = lazyNamed(() => import('./features/admin'), 'AdminPlansPage');
+const AdminSubscriptionsPage = lazyNamed(() => import('./features/admin'), 'AdminSubscriptionsPage');
+const AdminBillingPage = lazyNamed(() => import('./features/admin'), 'AdminBillingPage');
+const AdminInvoicesPage = lazyNamed(() => import('./features/admin'), 'AdminInvoicesPage');
+const AdminInvoiceDetailPage = lazyNamed(() => import('./features/admin'), 'AdminInvoiceDetailPage');
+const AdminAuditLogsPage = lazyNamed(() => import('./features/admin'), 'AdminAuditLogsPage');
+const AdminSystemSettingsPage = lazyNamed(() => import('./features/admin'), 'AdminSystemSettingsPage');
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, initializing } = useAuth();
   if (initializing)
@@ -140,12 +141,23 @@ function CanonicalHost({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function RouteFallback() {
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center" aria-busy="true" aria-live="polite">
+      <span className="size-6 animate-spin rounded-full border-2 border-[#016BE6]/25 border-t-[#016BE6]" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  );
+}
+
 function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
         <CanonicalHost>
         <NotificationCenterProvider>
+          <ErrorBoundary>
+          <React.Suspense fallback={<RouteFallback />}>
           <Routes>
             {/* Root redirect — no layout wrapper so nothing flashes */}
             <Route path="/" element={<RootRedirect />} />
@@ -243,6 +255,8 @@ function App() {
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </React.Suspense>
+          </ErrorBoundary>
         </NotificationCenterProvider>
         </CanonicalHost>
       </AuthProvider>

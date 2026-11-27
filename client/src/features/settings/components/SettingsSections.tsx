@@ -47,7 +47,7 @@ export function ProfileSection({
   busy: boolean;
   message: string;
   error: string;
-  fileRef: RefObject<HTMLInputElement | null>;
+  fileRef: RefObject<HTMLInputElement>;
   onName: (v: string) => void;
   onEmail: (v: string) => void;
   onPhone: (v: string) => void;

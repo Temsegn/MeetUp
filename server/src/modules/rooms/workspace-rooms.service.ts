@@ -1,3 +1,4 @@
+import { containsRegex } from '../../shared/utils/search-regex';
 import mongoose from 'mongoose';
 import { WorkspaceRoom } from '../../database/models/WorkspaceRoom.model';
 import { authRepository } from '../auth/auth.repository';
@@ -98,11 +99,11 @@ export async function listWorkspaceRooms(input: {
     filter.status = input.status;
   }
   if (input.q?.trim()) {
-    const q = input.q.trim();
+    const match = containsRegex(input.q)!;
     filter.$or = [
-      { name: { $regex: q, $options: 'i' } },
-      { description: { $regex: q, $options: 'i' } },
-      { slug: { $regex: q, $options: 'i' } },
+      { name: match },
+      { description: match },
+      { slug: match },
     ];
   }
   const rows = await WorkspaceRoom.find(filter).sort({ createdAt: -1 }).exec();

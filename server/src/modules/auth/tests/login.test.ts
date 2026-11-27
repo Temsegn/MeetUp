@@ -30,7 +30,7 @@ describe('login', () => {
 
   it('returns a GENERIC error for wrong password and unknown email alike', async () => {
     const { deps } = makeStubDeps();
-    const { password } = await seedUser(deps);
+    const { password } = await seedUser(deps, { verified: true });
 
     const svc = createLoginService(deps);
     const wrongPw = await svc.login({ email: 'test@example.com', password: 'WrongPass999', rememberMe: false, ctx })
@@ -46,7 +46,7 @@ describe('login', () => {
 
   it('records failed attempts for both existing and non-existing emails', async () => {
     const { deps, state } = makeStubDeps();
-    const { password } = await seedUser(deps);
+    const { password } = await seedUser(deps, { verified: true });
 
     const svc = createLoginService(deps);
     await svc.login({ email: 'test@example.com', password: 'BadPass123', rememberMe: false, ctx }).catch(() => {});
@@ -59,7 +59,7 @@ describe('login', () => {
 
   it('locks out after LOGIN_MAX_FAILED_ATTEMPTS with a generic 429', async () => {
     const { deps } = makeStubDeps();
-    const { password } = await seedUser(deps);
+    const { password } = await seedUser(deps, { verified: true });
 
     const svc = createLoginService(deps);
     for (let i = 0; i < 5; i++) {
@@ -89,7 +89,7 @@ describe('login', () => {
 
   it('rememberMe controls the session lifetime (7d vs 12h)', async () => {
     const { deps, state } = makeStubDeps();
-    const { password } = await seedUser(deps);
+    const { password } = await seedUser(deps, { verified: true });
     const svc = createLoginService(deps);
 
     const remember = await svc.login({ email: 'test@example.com', password, rememberMe: true, ctx });

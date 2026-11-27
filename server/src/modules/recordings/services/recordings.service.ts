@@ -193,7 +193,7 @@ export function createRecordingsService(deps: RecordingServiceDeps = defaultDeps
           meetingId: meeting?._id ?? undefined,
           roomId,
           recordingId,
-          title: meeting?.title || `Recording ${new Date().toLocaleDateString()}`,
+          title: input.title || meeting?.title || `Recording ${new Date().toLocaleDateString()}`,
           source: 'client_composite',
           storageKey,
           filename: WEBM_NAME,

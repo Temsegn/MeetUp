@@ -3,6 +3,17 @@ import { AuthRequest } from '../../auth/auth.types';
 import { createRecordingsService, RecordingServiceDeps } from '../services/recordings.service';
 import type { RoomIdParams } from '../recordings.validation';
 
+/** X-Recording-Title is URI-encoded by the client (headers are ASCII-only). */
+function decodeTitle(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const t = decodeURIComponent(raw).replace(/[\u0000-\u001f]/g, '').trim();
+    return t ? t.slice(0, 120) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createRecordingsController(deps?: RecordingServiceDeps) {
   const service = createRecordingsService(deps);
 
@@ -21,6 +32,7 @@ export function createRecordingsController(deps?: RecordingServiceDeps) {
         filePath: res.locals.uploadPath as string,
         workspaceId: workspaceHeader || req.workspaceId || null,
         meetingId: meetingIdHeader || meetingIdQuery || null,
+        title: decodeTitle(req.header('x-recording-title')),
       });
 
       // 202: stored; MP4 conversion continues in the background.

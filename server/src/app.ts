@@ -1,6 +1,8 @@
 import express, { Express, Request, Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { createHash } from 'crypto';
 import cookieParser from 'cookie-parser';
 import compression from 'compression';
 import { env, corsOrigins } from './config/env';
@@ -31,7 +33,8 @@ export const createApp = (): Express => {
   const app = express();
 
   // Nginx (client container / host reverse proxy) sets X-Forwarded-*.
-  app.set('trust proxy', 1);
+  const trustProxy = env.TRUST_PROXY.trim();
+  app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy === 'true' ? true : trustProxy);
 
   // ── Security headers ───────────────────────────────────────────────────────
   app.use(helmet());
@@ -83,14 +86,28 @@ export const createApp = (): Express => {
   app.use(cookieParser());
 
   // ── Global rate limit ──────────────────────────────────────────────────────
-  // const globalLimiter = rateLimit({
-  //   windowMs:       env.RATE_LIMIT_WINDOW_MS,
-  //   max:            env.RATE_LIMIT_MAX,
-  //   standardHeaders: true,
-  //   legacyHeaders:  false,
-  //   message: { error: 'Too many requests — please try again later.' },
-  // });
-  // app.use(globalLimiter);
+  // Per signed-in session (hash of the bearer token) so users behind one
+  // proxy/NAT don't share a budget; per client IP for anonymous traffic.
+  // Video streaming issues many Range requests while seeking → exempt.
+  const globalLimiter = rateLimit({
+    windowMs: env.RATE_LIMIT_WINDOW_MS,
+    limit: env.RATE_LIMIT_MAX,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const auth = req.headers.authorization;
+      if (auth?.startsWith('Bearer ') && auth.length > 20) {
+        return `t:${createHash('sha256').update(auth.slice(7)).digest('base64url').slice(0, 32)}`;
+      }
+      return `ip:${ipKeyGenerator(req.ip ?? '')}`;
+    },
+    skip: (req) =>
+      req.method === 'OPTIONS' ||
+      /^\/(health|metrics)(\/|$)/.test(req.path) ||
+      /^\/recordings\/[^/]+\/(stream|poster)$/.test(req.path),
+    message: { error: 'Too many requests — please try again later.', code: 'RATE_LIMITED' },
+  });
+  app.use(globalLimiter);
 
   // const authLimiter = rateLimit({
   //   windowMs:       15 * 60 * 1000,

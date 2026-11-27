@@ -51,7 +51,6 @@ export function MeetingRoomHeader({
   userName,
   avatarUrl,
   avatarColor,
-  onLeave,
   onOpenParticipants,
   onInviteByEmail,
   onOpenAppMenu,

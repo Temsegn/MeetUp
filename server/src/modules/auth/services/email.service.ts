@@ -71,6 +71,39 @@ export function isSmtpConfigured(): boolean {
   return Boolean(env.SMTP_HOST);
 }
 
+/** Human hint for the most common SMTP failures (shown in logs / diagnostics). */
+export function smtpFailureHint(message: string): string {
+  if (/535|Username and Password not accepted|Invalid login|BadCredentials/i.test(message)) {
+    return env.SMTP_HOST?.includes('gmail')
+      ? 'Gmail rejected SMTP_USER/SMTP_PASS. Create a NEW App Password (Google Account → Security → 2-Step Verification → App passwords) and put it in SMTP_PASS. Changing the Google password revokes all App Passwords.'
+      : 'The SMTP server rejected SMTP_USER/SMTP_PASS. Check the credentials with your mail provider.';
+  }
+  if (/ETIMEDOUT|ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|Greeting never received/i.test(message)) {
+    return 'Cannot reach the SMTP server. Check SMTP_HOST/SMTP_PORT and that the server allows outbound SMTP (many VPS providers block ports 25/465/587 by default).';
+  }
+  if (/self.signed|certificate|wrong version number|SSL/i.test(message)) {
+    return 'TLS mismatch: use SMTP_PORT=465 with SMTP_SECURE=true, or 587 with SMTP_SECURE=false.';
+  }
+  return 'See the SMTP error above.';
+}
+
+/**
+ * Log in to the SMTP server without sending anything. Called at startup so a
+ * revoked password / blocked port is a loud log line, not silently failed
+ * invitations discovered days later.
+ */
+export async function verifySmtp(): Promise<{ ok: boolean; error?: string; hint?: string }> {
+  const t = getTransporter();
+  if (!t) return { ok: false, error: 'SMTP_HOST is not set', hint: 'Emails are only logged to the console.' };
+  try {
+    await t.verify();
+    return { ok: true };
+  } catch (err) {
+    const error = err instanceof Error ? (err as { response?: string }).response || err.message : String(err);
+    return { ok: false, error, hint: smtpFailureHint(error) };
+  }
+}
+
 export const emailService = {
   async send(
     message: EmailMessage,

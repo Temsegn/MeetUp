@@ -31,6 +31,7 @@ import { UserAvatar } from '../../../components/ui/UserAvatar';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { MeetingDetailSkeleton } from '../components/MeetingsSkeletons';
 import { guestJoinUrl } from '../../../lib/frontendUrl';
+import { showToast } from '../../../lib/toast';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -332,7 +333,7 @@ export function MeetingDetailPage() {
       );
       setMeeting(updated);
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : 'Could not retry invitations.');
+      showToast(err instanceof Error ? err.message : 'Could not retry invitations.');
     } finally {
       setRetryBusy(false);
     }
@@ -344,7 +345,7 @@ export function MeetingDetailPage() {
     try {
       await meetingsService.downloadCalendarIcs(activeWorkspace.workspaceId, meeting.id);
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : 'Could not download .ics file.');
+      showToast(err instanceof Error ? err.message : 'Could not download .ics file.');
     } finally {
       setIcsBusy(false);
     }
@@ -356,7 +357,7 @@ export function MeetingDetailPage() {
       setCopyDone(true);
       window.setTimeout(() => setCopyDone(false), 2000);
     } catch {
-      window.alert('Could not copy link.');
+      showToast('Could not copy link.');
     }
   };
 
@@ -368,7 +369,7 @@ export function MeetingDetailPage() {
       setMeeting(updated);
       setCancelOpen(false);
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : 'Could not cancel meeting.');
+      showToast(err instanceof Error ? err.message : 'Could not cancel meeting.');
     } finally {
       setBusy(false);
     }
@@ -381,7 +382,7 @@ export function MeetingDetailPage() {
       const updated = await meetingsService.register(activeWorkspace.workspaceId, meeting.id);
       setMeeting(updated);
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : 'Could not register for meeting.');
+      showToast(err instanceof Error ? err.message : 'Could not register for meeting.');
     } finally {
       setRegistering(false);
     }
@@ -399,7 +400,7 @@ export function MeetingDetailPage() {
     const emails = [...pendingGuestEmails];
     if (draft) {
       if (!EMAIL_RE.test(draft)) {
-        window.alert('Enter a valid guest email.');
+        showToast('Enter a valid guest email.');
         return;
       }
       if (!emails.includes(draft)) emails.push(draft);
@@ -422,7 +423,7 @@ export function MeetingDetailPage() {
       setInviteQuery('');
       setInviteOpen(false);
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : 'Could not add invitations.');
+      showToast(err instanceof Error ? err.message : 'Could not add invitations.');
     } finally {
       setInviteBusy(false);
     }
@@ -439,7 +440,7 @@ export function MeetingDetailPage() {
       );
       setMeeting(updated);
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : 'Could not remove invitation.');
+      showToast(err instanceof Error ? err.message : 'Could not remove invitation.');
     } finally {
       setInviteBusy(false);
     }
@@ -1009,7 +1010,7 @@ export function MeetingDetailPage() {
                             );
                             setMeeting(updated);
                           } catch (err) {
-                            window.alert(
+                            showToast(
                               err instanceof Error ? err.message : 'Could not remove guest.',
                             );
                           } finally {

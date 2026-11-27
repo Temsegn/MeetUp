@@ -16,7 +16,7 @@ const ctx = { ip: IP, userAgent: UA };
 describe('change-password', () => {
   it('requires the correct current password', async () => {
     const { deps, state } = makeStubDeps();
-    const { user, password } = await seedUser(deps);
+    const { user, password } = await seedUser(deps, { verified: true });
 
     await assert.rejects(
       createPasswordService(deps).changePassword({
@@ -33,7 +33,7 @@ describe('change-password', () => {
 
   it('rejects reusing the current password', async () => {
     const { deps } = makeStubDeps();
-    const { user, password } = await seedUser(deps);
+    const { user, password } = await seedUser(deps, { verified: true });
 
     await assert.rejects(
       createPasswordService(deps).changePassword({
@@ -45,7 +45,7 @@ describe('change-password', () => {
 
   it('rejects weak new passwords', async () => {
     const { deps } = makeStubDeps();
-    const { user, password } = await seedUser(deps);
+    const { user, password } = await seedUser(deps, { verified: true });
 
     await assert.rejects(
       createPasswordService(deps).changePassword({
@@ -57,7 +57,7 @@ describe('change-password', () => {
 
   it('updates the hash, revokes OTHER sessions, keeps the current one', async () => {
     const { deps, state } = makeStubDeps();
-    const { user, password } = await seedUser(deps);
+    const { user, password } = await seedUser(deps, { verified: true });
     const login = createLoginService(deps);
 
     const current = await login.login({ email: user.email, password, rememberMe: false, ctx });
@@ -88,7 +88,7 @@ describe('change-password', () => {
 
   it('a post-change access token is accepted while pre-change tokens are rejected', async () => {
     const { deps, state } = makeStubDeps();
-    const { user, password } = await seedUser(deps);
+    const { user, password } = await seedUser(deps, { verified: true });
     const current = await createLoginService(deps).login({
       email: user.email, password, rememberMe: false, ctx,
     });

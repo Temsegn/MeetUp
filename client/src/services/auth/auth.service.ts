@@ -59,6 +59,11 @@ export const setAccessToken = (t: string | null): void => {
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
+/** Partial settings update: nested groups may carry only the changed fields. */
+export type UserSettingsPatch = {
+  [K in keyof UserSettings]?: UserSettings[K] extends object ? Partial<UserSettings[K]> : UserSettings[K];
+};
+
 export interface UserSettings {
   notifications: {
     meetings: boolean;
@@ -102,7 +107,7 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   },
   recording: { autoRecord: true, quality: 'High (1080p)' },
   security: { meetingPassword: true, waitingRoom: true },
-  integrations: { googleCalendar: true, slack: true, outlook: false },
+  integrations: { googleCalendar: false, slack: false, outlook: false },
   language: 'English',
   appearance: 'System',
   account: { plan: 'Team Plan', meetingCapacity: 100, role: 'Admin' },
@@ -416,7 +421,7 @@ export const authService = {
     return normalizeUser(data);
   },
 
-  async updateSettings(input: Partial<UserSettings>): Promise<User> {
+  async updateSettings(input: UserSettingsPatch): Promise<User> {
     const data = await apiFetch<User>('/auth/me/settings', { method: 'PATCH', body: input });
     return normalizeUser(data);
   },

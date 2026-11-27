@@ -1,15 +1,38 @@
+# ── mediasoup worker ─────────────────────────────────────────────────────────
+# The C++ worker is the slow part of `npm ci` (prebuilt download from GitHub,
+# or a 10–40 min source compile when that fails). It lives in its own stage
+# keyed ONLY on the mediasoup version, so dependency/lockfile changes no longer
+# rebuild it. Keep MEDIASOUP_VERSION equal to the version in package-lock.json
+# (the builder stage fails fast if they differ).
+FROM node:22-bookworm-slim AS mediasoup-worker
+ARG MEDIASOUP_VERSION=3.24.1
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 python3-pip python3-venv make g++ linux-libc-dev ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /w
+RUN npm init -y >/dev/null \
+    && npm install --no-save --no-audit --no-fund "mediasoup@${MEDIASOUP_VERSION}" \
+    && mkdir -p /opt/mediasoup \
+    && cp node_modules/mediasoup/worker/out/Release/mediasoup-worker /opt/mediasoup/mediasoup-worker \
+    && rm -rf /w
+
 # ── Build ─────────────────────────────────────────────────────────────────────
 FROM node:22-bookworm-slim AS builder
+ARG MEDIASOUP_VERSION=3.24.1
 WORKDIR /app
 
-# mediasoup falls back to a local worker build when no prebuilt binary matches.
-# That compile needs Python pip (and venv on Debian) plus kernel headers.
+# Native deps (bcrypt) may need a toolchain when no prebuild matches.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 python3-pip python3-venv make g++ linux-libc-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+# mediasoup's postinstall skips its download/compile when this is set.
+COPY --from=mediasoup-worker /opt/mediasoup /opt/mediasoup
+ENV MEDIASOUP_WORKER_BIN=/opt/mediasoup/mediasoup-worker
+
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci \
+    && node -e "const v=require('mediasoup/package.json').version; if (v!==process.env.MEDIASOUP_VERSION) { console.error('mediasoup '+v+' in package-lock.json but Dockerfile MEDIASOUP_VERSION='+process.env.MEDIASOUP_VERSION+' — update the Dockerfile ARG'); process.exit(1); }"
 
 COPY tsconfig.json ./
 COPY src ./src
@@ -28,6 +51,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && groupadd -r appgroup && useradd -r -g appgroup appuser \
     && mkdir -p /app/storage /app/recordings \
     && chown -R appuser:appgroup /app
+
+COPY --from=mediasoup-worker /opt/mediasoup /opt/mediasoup
+ENV MEDIASOUP_WORKER_BIN=/opt/mediasoup/mediasoup-worker
 
 COPY --from=builder --chown=appuser:appgroup /app/node_modules ./node_modules
 COPY --from=builder --chown=appuser:appgroup /app/dist ./dist

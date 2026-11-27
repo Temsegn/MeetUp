@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Users, Shield, BarChart3, CalendarDays, TrendingUp } from 'lucide-react';
+import { Users, Shield, BarChart3, CalendarDays, TrendingUp, type LucideIcon } from 'lucide-react';
 import { AUTH_COPY } from '../constants/auth.constants';
 import { AUTH_ASSETS } from '../constants/auth.assets';
 import '../styles/auth.css';
@@ -32,7 +32,7 @@ function BrandLogo({ className = '' }: { className?: string }) {
 function FeatureList({
   items,
 }: {
-  items: readonly { title: string; body: string; Icon: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }> }[];
+  items: readonly { title: string; body: string; Icon: LucideIcon }[];
 }) {
   return (
     <div className="auth-promo-features">

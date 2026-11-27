@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CloudUpload, Loader2, X } from 'lucide-react';
-import { API_URL } from '../../../lib/apiUrl';
-import { getAccessToken, refreshSession } from '../../../services/auth/auth.service';
+import { uploadRecordingChunked } from '../../../lib/chunked-upload';
 
 type Props = {
   open: boolean;
@@ -21,43 +20,6 @@ function titleFromFile(name: string): string {
 function formatBytes(n: number): string {
   if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
   return `${Math.max(1, Math.round(n / 1024 ** 2))} MB`;
-}
-
-/** XHR (not fetch) so we can show real upload progress for large files. */
-function uploadWithProgress(opts: {
-  file: File;
-  title: string;
-  workspaceId: string;
-  token: string;
-  onProgress: (fraction: number) => void;
-  signal: AbortSignal;
-}): Promise<{ status: number; body: { error?: string } }> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    const roomId = `upload-${Date.now().toString(36)}`;
-    xhr.open('POST', `${API_URL}/recordings/${roomId}`);
-    xhr.withCredentials = true;
-    xhr.setRequestHeader('Authorization', `Bearer ${opts.token}`);
-    xhr.setRequestHeader('X-Workspace-Id', opts.workspaceId);
-    xhr.setRequestHeader('X-Recording-Title', encodeURIComponent(opts.title));
-    xhr.setRequestHeader('Content-Type', opts.file.type || 'application/octet-stream');
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) opts.onProgress(e.loaded / e.total);
-    };
-    xhr.onload = () => {
-      let body: { error?: string } = {};
-      try {
-        body = JSON.parse(xhr.responseText || '{}');
-      } catch {
-        /* non-JSON error page */
-      }
-      resolve({ status: xhr.status, body });
-    };
-    xhr.onerror = () => reject(new Error('Network error while uploading.'));
-    xhr.onabort = () => reject(new DOMException('Upload cancelled', 'AbortError'));
-    opts.signal.addEventListener('abort', () => xhr.abort(), { once: true });
-    xhr.send(opts.file);
-  });
 }
 
 export function UploadRecordingDialog({ open, workspaceId, onClose, onUploaded }: Props) {
@@ -103,23 +65,14 @@ export function UploadRecordingDialog({ open, workspaceId, onClose, onUploaded }
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const send = (token: string) =>
-        uploadWithProgress({
-          file,
-          title: title.trim() || titleFromFile(file.name),
-          workspaceId,
-          token,
-          onProgress: setProgress,
-          signal: controller.signal,
-        });
-      let res = await send(getAccessToken() ?? '');
-      if (res.status === 401 && (await refreshSession())) {
-        setProgress(0);
-        res = await send(getAccessToken() ?? '');
-      }
-      if (res.status < 200 || res.status >= 300) {
-        throw new Error(res.body.error || `Upload failed (HTTP ${res.status}).`);
-      }
+      await uploadRecordingChunked({
+        roomId: `upload-${Date.now().toString(36)}`,
+        blob: file,
+        workspaceId,
+        title: title.trim() || titleFromFile(file.name),
+        onProgress: setProgress,
+        signal: controller.signal,
+      });
       onUploaded();
       onClose();
     } catch (err) {

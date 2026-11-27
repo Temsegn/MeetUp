@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { guestJoinUrl } from '../lib/frontendUrl';
 import { authService, authedFetch } from '../services/auth/auth.service';
 import { Video, Link2, LogOut, Copy, Check, Users, Clock, ExternalLink, RefreshCw, Calendar, X, Zap, Trash2, Shield, AlertTriangle, Mail } from 'lucide-react';
+import { showToast } from '../lib/toast';
 
 interface Meeting {
   _id: string;
@@ -106,7 +107,7 @@ export const HomePage: React.FC = () => {
       setMeetings((prev) => prev.filter((m) => m._id !== meeting._id));
     } catch (e) {
       console.error('Failed to delete meeting', e);
-      alert(e instanceof Error ? e.message : 'Failed to delete meeting.');
+      showToast(e instanceof Error ? e.message : 'Failed to delete meeting.');
     }
   };
 

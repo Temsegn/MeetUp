@@ -192,7 +192,7 @@ export function MembersPage() {
                     className="mt-1 h-10 w-full rounded-lg border border-[#E1E7EE] px-3 text-[12px] outline-none"
                   >
                     <option value="member">Member</option>
-                    {isOwner ? <option value="admin">Admin</option> : null}
+                    {isAdmin ? <option value="admin">Admin</option> : null}
                   </select>
                 </label>
               </div>

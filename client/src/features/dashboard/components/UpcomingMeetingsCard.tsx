@@ -16,6 +16,7 @@ import {
   DASHBOARD_LIST_EMPTY_CLASS,
   DASHBOARD_LIST_ROW_CLASS,
 } from './dashboardListStyles';
+import { showToast } from '../../../lib/toast';
 
 function isLive(m: Meeting, now: number): boolean {
   if (m.status === 'live') return true;
@@ -192,7 +193,7 @@ export function UpcomingMeetingsCard() {
                                     await meetingsService.cancel(activeWorkspace.workspaceId, m.id);
                                     void reload();
                                   } catch (err) {
-                                    window.alert(
+                                    showToast(
                                       err instanceof Error ? err.message : 'Could not cancel meeting.',
                                     );
                                   }

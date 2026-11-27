@@ -58,7 +58,15 @@ const envSchema = z.object({
 
   // Rate limiting (raised: ICE/reconnect storms were locking users out of join)
   RATE_LIMIT_WINDOW_MS: z.string().default('900000').transform(Number), // 15 minutes
-  RATE_LIMIT_MAX:       z.string().default('500').transform(Number),
+  RATE_LIMIT_MAX:       z.string().default('3000').transform(Number),
+  // Express "trust proxy": hops of reverse proxies in front of the API.
+  // 1 = Docker nginx only; 2 = host HTTPS proxy + Docker nginx.
+  TRUST_PROXY: z.string().default('1'),
+  // When set (e.g. /_accel_recordings/), recording files are handed to the
+  // fronting nginx via X-Accel-Redirect after auth: nginx serves them with
+  // sendfile + native Range support instead of Node piping them. The nginx
+  // container must mount the recordings directory at the matching alias.
+  RECORDINGS_ACCEL_PREFIX: z.string().optional(),
   AUTH_RATE_LIMIT_MAX:  z.string().default('200').transform(Number),
   LOGIN_RATE_LIMIT_MAX: z.string().default('60').transform(Number),
 

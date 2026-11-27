@@ -4,7 +4,6 @@ import { MessageSquare, Search } from 'lucide-react';
 import { AppHeader } from '../../dashboard/components/AppHeader';
 import { UserAvatar } from '../../../components/ui/UserAvatar';
 import { useAuth } from '../../../contexts/AuthContext';
-import { useNotificationCenter } from '../../../contexts/NotificationCenterContext';
 import {
   workspaceService,
   type WorkspaceDirectoryMember,
@@ -14,7 +13,6 @@ import { Bone } from '../../admin/components/AdminUi';
 export function ContactsPage() {
   const navigate = useNavigate();
   const { activeWorkspace, user } = useAuth();
-  const { pushLocalNotification } = useNotificationCenter();
   const [members, setMembers] = useState<WorkspaceDirectoryMember[]>([]);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);

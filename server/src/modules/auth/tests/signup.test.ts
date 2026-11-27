@@ -12,10 +12,13 @@ import { verifyPassword } from '../security/password-hasher';
 
 const ctx = { ip: IP, userAgent: UA };
 
+/** Unit tests don't touch MongoDB — skip the real workspace bootstrap. */
+const noWorkspace = async () => ({ organizationName: 'Test Org' });
+
 describe('signup', () => {
   it('creates a user with a securely hashed password (no plaintext at rest)', async () => {
     const { deps, state } = makeStubDeps();
-    const svc = createSignupService(deps);
+    const svc = createSignupService(deps, noWorkspace);
 
     const { user } = await svc.signup({
       name: '  Jane Doe ',
@@ -34,7 +37,7 @@ describe('signup', () => {
 
   it('creates an email-verification token (stored hashed) and audits', async () => {
     const { deps, state } = makeStubDeps();
-    const svc = createSignupService(deps);
+    const svc = createSignupService(deps, noWorkspace);
 
     const { user } = await svc.signup({
       name: 'Jane', email: 'jane@example.com', password: 'StrongPass123',
@@ -54,7 +57,7 @@ describe('signup', () => {
 
   it('auto-logs-in the new user with a refresh session honoring rememberMe', async () => {
     const { deps, state } = makeStubDeps();
-    const svc = createSignupService(deps);
+    const svc = createSignupService(deps, noWorkspace);
 
     const { session } = await svc.signup({
       name: 'Jane', email: 'jane@example.com', password: 'StrongPass123',
@@ -74,7 +77,7 @@ describe('signup', () => {
 
   it('rejects a duplicate email', async () => {
     const { deps, state } = makeStubDeps();
-    const svc = createSignupService(deps);
+    const svc = createSignupService(deps, noWorkspace);
 
     await svc.signup({ name: 'A', email: 'dup@example.com', password: 'StrongPass123', rememberMe: false, ctx });
     await assert.rejects(
@@ -87,7 +90,7 @@ describe('signup', () => {
 
   it('rejects weak passwords', async () => {
     const { deps } = makeStubDeps();
-    const svc = createSignupService(deps);
+    const svc = createSignupService(deps, noWorkspace);
 
     for (const weak of ['short', 'ALLUPPERCASE123', 'alllowercase123', 'NoNumbersHere']) {
       await assert.rejects(

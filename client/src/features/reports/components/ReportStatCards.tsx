@@ -91,7 +91,7 @@ export function ReportStatCards({
 
   return (
     <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-      {cards.map((s, i) => {
+      {cards.map((s) => {
         const tone = TONE[s.tone];
         const Icon = tone.icon;
         return (

@@ -31,7 +31,7 @@ async function issueToken(deps: ReturnType<typeof makeStubDeps>['deps'], userId:
 describe('reset-password', () => {
   it('sets the new password, consumes the token, and revokes ALL sessions', async () => {
     const { deps, state } = makeStubDeps();
-    const { user, password } = await seedUser(deps);
+    const { user, password } = await seedUser(deps, { verified: true });
     const { session } = await createLoginService(deps).login({
       email: user.email, password, rememberMe: false, ctx,
     });
@@ -66,7 +66,7 @@ describe('reset-password', () => {
 
   it('rejects an unknown token', async () => {
     const { deps } = makeStubDeps();
-    await seedUser(deps);
+    await seedUser(deps, { verified: true });
     await assert.rejects(
       createPasswordResetService(deps).resetPassword({
         token: 'bogus', newPassword: 'BrandNewPass789', ctx,
@@ -77,7 +77,7 @@ describe('reset-password', () => {
 
   it('rejects an expired token', async () => {
     const { deps, state } = makeStubDeps();
-    const { user } = await seedUser(deps);
+    const { user } = await seedUser(deps, { verified: true });
     const raw = await issueToken(deps, user.id);
     const [record] = [...state.resetTokens.values()];
     record.expiresAt = new Date(Date.now() - 1000);
@@ -92,7 +92,7 @@ describe('reset-password', () => {
 
   it('rejects reusing the current password', async () => {
     const { deps } = makeStubDeps();
-    const { user, password } = await seedUser(deps);
+    const { user, password } = await seedUser(deps, { verified: true });
     const raw = await issueToken(deps, user.id);
 
     await assert.rejects(
@@ -103,7 +103,7 @@ describe('reset-password', () => {
 
   it('rejects weak new passwords', async () => {
     const { deps } = makeStubDeps();
-    const { user } = await seedUser(deps);
+    const { user } = await seedUser(deps, { verified: true });
     const raw = await issueToken(deps, user.id);
 
     await assert.rejects(

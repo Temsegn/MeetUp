@@ -25,6 +25,11 @@ export const setupSocketServer = (io: SocketIOServer): void => {
   void import('../modules/recordings/services/recordings.service')
     .then(({ recordingsService }) => recordingsService.resumeProcessing())
     .catch(() => {});
+  // Drop chunked-upload sessions abandoned for more than a day.
+  void import('../modules/recordings/upload-sessions').then(({ cleanupStaleUploads }) => {
+    void cleanupStaleUploads();
+    setInterval(() => void cleanupStaleUploads(), 60 * 60 * 1000).unref();
+  });
 
   // ── Authentication middleware ──────────────────────────────────────────────
   io.use(socketAuthMiddleware);

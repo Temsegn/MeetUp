@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ListFilter, Search } from 'lucide-react';
+import { CloudUpload, ListFilter, Search } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { UploadRecordingDialog } from '../components/UploadRecordingDialog';
 import { AppHeader } from '../components/AppHeader';
 import { RecordingStatCards } from '../components/RecordingStatCards';
 import {
@@ -31,7 +33,16 @@ export function RecordingsPage() {
   const [filters, setFilters] = useState<RecordingFilters>(DEFAULT_RECORDING_FILTERS);
   const [toast, setToast] = useState<string | null>(null);
 
-  const { recordings: apiRecordings, stats: recordingStats, loading, remove } = useRecordings();
+  const { recordings: apiRecordings, stats: recordingStats, loading, remove, reload } = useRecordings();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Dashboard "Upload Recording" quick action deep-links with ?upload=1.
+  const [uploadOpen, setUploadOpen] = useState(() => searchParams.get('upload') === '1');
+  useEffect(() => {
+    if (searchParams.get('upload') !== '1') return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('upload');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const liveRecordings = useMemo<RecordingRow[]>(() => {
     if (loading) return [];
@@ -115,7 +126,25 @@ export function RecordingsPage() {
         subtitle="View, manage and share your meeting recordings."
       />
 
+      <UploadRecordingDialog
+        open={uploadOpen}
+        workspaceId={activeWorkspace?.workspaceId ?? null}
+        onClose={() => setUploadOpen(false)}
+        onUploaded={() => {
+          setToast('Upload complete — converting to MP4. It will be ready shortly.');
+          void reload();
+        }}
+      />
+
       <div className="flex flex-wrap items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setUploadOpen(true)}
+          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#016BE6] px-3 text-[12px] font-semibold text-white shadow-sm hover:bg-[#0159C7]"
+        >
+          <CloudUpload className="size-4" />
+          Upload
+        </button>
         <label className="flex h-9 w-full max-w-[260px] items-center gap-2 rounded-xl border border-[#E1E7EE] bg-white px-3 shadow-sm">
           <Search className="size-3.5 shrink-0 text-[#94A3B8]" />
           <input

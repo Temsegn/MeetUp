@@ -55,12 +55,16 @@ export function RecordingDetailPage() {
     workspaceIdRef.current = activeWorkspace?.workspaceId;
   });
 
-  /** Build a fresh stream URL with the current access token. */
-  const buildStreamUrl = useCallback(() => {
+  /** Fetch a fresh short-lived media token and build the stream URL. */
+  const buildStreamUrl = useCallback(async () => {
     const wsId = workspaceIdRef.current;
     const recId = recordingIdRef.current;
     if (!wsId || !recId) return null;
-    return recordingsService.getStreamDirectUrl(wsId, recId);
+    try {
+      return (await recordingsService.getMediaUrls(wsId, recId)).stream;
+    } catch {
+      return null;
+    }
   }, []);
 
   useEffect(() => {
@@ -78,16 +82,14 @@ export function RecordingDetailPage() {
         setRecording(current);
         setRecordings(list.recordings);
         if (current.status === 'ready') {
-          // Build the stream URL with the current token at load time.
-          // The token is refreshed on retry via buildStreamUrl().
-          setStreamUrl(recordingsService.getStreamDirectUrl(
-            activeWorkspace.workspaceId,
-            recordingId,
-          ));
-          setPosterUrl(recordingsService.getPosterUrl(
-            activeWorkspace.workspaceId,
-            recordingId,
-          ));
+          // Media URLs carry a recording-scoped token; refreshed on retry.
+          void recordingsService
+            .getMediaUrls(activeWorkspace.workspaceId, recordingId)
+            .then((urls) => {
+              setStreamUrl(urls.stream);
+              setPosterUrl(urls.poster);
+            })
+            .catch(() => setStreamError('Could not authorise playback. Reload the page.'));
         } else {
           setStreamUrl(null);
           setPosterUrl(null);
@@ -125,10 +127,13 @@ export function RecordingDetailPage() {
       const { API_URL } = await import('../../../lib/apiUrl');
       const token = getAccessToken();
       const res = await fetch(
-        `${API_URL}/recordings/${recId}/stream?wsid=${wsId}&_probe=1`,
+        `${API_URL}/recordings/${recId}/stream?_probe=1`,
         {
           method: 'HEAD',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: {
+            'X-Workspace-Id': wsId,
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
           credentials: 'include',
         },
       );
@@ -151,8 +156,10 @@ export function RecordingDetailPage() {
   /** Rebuild the stream URL with a fresh token and clear the error. */
   const handleRetry = useCallback(() => {
     setStreamError(null);
-    const fresh = buildStreamUrl();
-    setStreamUrl(fresh);
+    void buildStreamUrl().then((fresh) => {
+      if (fresh) setStreamUrl(fresh);
+      else setStreamError('Could not authorise playback. Reload the page.');
+    });
   }, [buildStreamUrl]);
 
   if (loading) {

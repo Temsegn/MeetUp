@@ -1,3 +1,4 @@
+import { containsRegex } from '../../../shared/utils/search-regex';
 import { Types } from 'mongoose';
 import { Meeting, IMeeting } from '../../../database/models/Meeting.model';
 import {
@@ -13,6 +14,7 @@ import { workspaceRepository } from '../../workspace/workspace.repository';
 import { logger } from '../../../infrastructure/logging/logger';
 import {
   countMeetingParticipants,
+  countMeetingParticipantsBulk,
   ensureHostParticipant,
   listMeetingParticipants,
   markParticipantJoined,
@@ -441,7 +443,8 @@ export async function listWorkspaceMeetings(opts: ListMeetingsOptions) {
     filter.status = status;
   }
 
-  if (opts.q) filter.title = { $regex: opts.q, $options: 'i' };
+  const titleMatch = containsRegex(opts.q);
+  if (titleMatch) filter.title = titleMatch;
 
   const range = resolveListDateRange({ date: opts.date, from: opts.from, to: opts.to });
   if (range.from || range.to) {
@@ -512,13 +515,14 @@ export async function listWorkspaceMeetings(opts: ListMeetingsOptions) {
           .sort(byRecency),
       ];
 
+  const participantCounts = await countMeetingParticipantsBulk(ordered.map((r) => String(r._id)));
   const withHosts = await attachHostAvatars(
     await Promise.all(
       ordered.map(async (r) => {
         try {
           const json = toJson(r as unknown as MeetingDoc);
           if (!json) return json;
-          const registeredCount = await countMeetingParticipants(json.id);
+          const registeredCount = participantCounts.get(json.id) ?? 0;
           return {
             ...json,
             registeredParticipantCount: registeredCount,

@@ -65,7 +65,6 @@ export class MeetingScreenRecorder {
   private uiCaptureBusy = false;
   private lastUiCaptureAt = 0;
   private uiCaptureIntervalMs = 120;
-  private stageEl: HTMLElement | null = null;
 
   public get isRecording(): boolean {
     return this.status === 'recording';
@@ -84,7 +83,6 @@ export class MeetingScreenRecorder {
     this.filePrefix = opts.filePrefix || 'meeting';
     this.chunks = [];
     this.startedAt = Date.now();
-    this.stageEl = opts.stageEl;
     this.uiLayer = null;
     this.lastUiCaptureAt = 0;
 
@@ -385,7 +383,6 @@ export class MeetingScreenRecorder {
     if (this.canvas?.parentNode) this.canvas.parentNode.removeChild(this.canvas);
     this.canvas = null;
     this.uiLayer = null;
-    this.stageEl = null;
     this.mediaRecorder = null;
     if (this.audioCtx) {
       const interval = (this.audioCtx as AudioContext & { __mixInterval?: number }).__mixInterval;

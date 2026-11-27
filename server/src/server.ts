@@ -43,6 +43,13 @@ const startServer = async () => {
   // Setup Socket.IO handlers
   setupSocketServer(io);
 
+  // Surface broken mail config at boot (invitations depend on it).
+  void import('./modules/auth/services/email.service').then(async ({ verifySmtp }) => {
+    const r = await verifySmtp();
+    if (r.ok) logger.info('SMTP login OK — invitation emails can be sent', { host: env.SMTP_HOST });
+    else logger.error('SMTP NOT WORKING — invitation emails will FAIL', { error: r.error, fix: r.hint });
+  });
+
   server.listen(env.PORT, () => {
     logger.info(`Server running on port ${env.PORT}`, {
       env: env.NODE_ENV,

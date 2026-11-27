@@ -175,6 +175,17 @@ export async function countMeetingParticipants(meetingId: string): Promise<numbe
   return MeetingParticipant.countDocuments({ meetingId: new Types.ObjectId(meetingId) });
 }
 
+/** Participant counts for many meetings in one aggregation (list pages). */
+export async function countMeetingParticipantsBulk(meetingIds: string[]): Promise<Map<string, number>> {
+  const ids = [...new Set(meetingIds)].filter((id) => Types.ObjectId.isValid(id));
+  if (ids.length === 0) return new Map();
+  const rows = await MeetingParticipant.aggregate<{ _id: Types.ObjectId; n: number }>([
+    { $match: { meetingId: { $in: ids.map((id) => new Types.ObjectId(id)) } } },
+    { $group: { _id: '$meetingId', n: { $sum: 1 } } },
+  ]);
+  return new Map(rows.map((r) => [String(r._id), r.n]));
+}
+
 export async function removeMeetingParticipant(input: {
   meetingId: string;
   userId: string;

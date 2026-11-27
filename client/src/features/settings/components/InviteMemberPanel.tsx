@@ -324,7 +324,7 @@ export function InviteMemberPanel({ onCancel, onCreated }: Props) {
                   )}
                 >
                   <option value="member">Member</option>
-                  {isOwner ? <option value="admin">Admin</option> : null}
+                  {isAdmin ? <option value="admin">Admin</option> : null}
                 </select>
                 <ChevronDown
                   size={14}
