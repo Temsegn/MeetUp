@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CreditCard } from 'lucide-react';
+import { Clock, CreditCard, XCircle } from 'lucide-react';
 import { AppHeader } from '../../dashboard/components/AppHeader';
 import { useAuth } from '../../../contexts/AuthContext';
 import {
@@ -9,11 +9,12 @@ import {
   type BillingUsage,
   type PlanInfo,
   type BillingSubscription,
-  type PaymentMethodInfo,
-  type CheckoutCard,
+  type PaymentRequest,
+  type PlanUsageSnapshot,
+  type ProofFile,
 } from '../../../services/workspace/workspace.service';
 import { fmtDate, InvoiceStatusPill, money } from '../components/InvoiceDocument';
-import { PlanCheckoutModal } from '../components/PlanCheckoutModal';
+import { PaymentProofModal } from '../components/PaymentProofModal';
 import { Bone, KpiRowSkeleton, SAAS_CARD, TableSkeleton } from '../../admin/components/AdminUi';
 
 export function BillingPage() {
@@ -23,7 +24,9 @@ export function BillingPage() {
   const [plan, setPlan] = useState<PlanInfo | null>(null);
   const [usage, setUsage] = useState<BillingUsage | null>(null);
   const [invoices, setInvoices] = useState<BillingInvoice[]>([]);
-  const [methods, setMethods] = useState<PaymentMethodInfo[]>([]);
+  const [limits, setLimits] = useState<PlanUsageSnapshot | null>(null);
+  const [pendingRequest, setPendingRequest] = useState<PaymentRequest | null>(null);
+  const [lastReviewed, setLastReviewed] = useState<PaymentRequest | null>(null);
   const [meetings, setMeetings] = useState<
     { meetingId: string | null; title: string; participantMinutes: number; durationSeconds: number }[]
   >([]);
@@ -31,13 +34,17 @@ export function BillingPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [checkout, setCheckout] = useState<
-    | { mode: 'upgrade'; plan: PlanInfo }
-    | { mode: 'card' }
-    | null
-  >(null);
+  const [checkout, setCheckout] = useState<{ plan: PlanInfo } | null>(null);
 
   const isAdmin = activeWorkspace?.role === 'admin';
+
+  const applyPlanData = (planData: Awaited<ReturnType<typeof workspaceService.getBillingPlan>>) => {
+    setSubscription(planData.subscription);
+    setPlan(planData.plan);
+    setLimits(planData.usage ?? null);
+    setPendingRequest(planData.pendingRequest ?? null);
+    setLastReviewed(planData.lastReviewedRequest ?? null);
+  };
 
   const load = async () => {
     if (!activeWorkspace?.workspaceId) {
@@ -46,7 +53,7 @@ export function BillingPage() {
     }
     setLoading(true);
     try {
-      const [planList, planData, usageData, invoiceData, meetingData, methodData] = await Promise.all([
+      const [planList, planData, usageData, invoiceData, meetingData] = await Promise.all([
         workspaceService.listPlans(activeWorkspace.workspaceId),
         workspaceService.getBillingPlan(activeWorkspace.workspaceId),
         workspaceService.getBillingUsage(activeWorkspace.workspaceId),
@@ -54,15 +61,12 @@ export function BillingPage() {
         isAdmin
           ? workspaceService.getBillingUsageByMeeting(activeWorkspace.workspaceId)
           : Promise.resolve({ meetings: [] }),
-        workspaceService.listPaymentMethods(activeWorkspace.workspaceId),
       ]);
       setPlans(planList);
-      setSubscription(planData.subscription);
-      setPlan(planData.plan);
+      applyPlanData(planData);
       setUsage(usageData);
       setInvoices(invoiceData.invoices);
       setMeetings(meetingData.meetings);
-      setMethods(methodData.paymentMethods);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load billing.');
     } finally {
@@ -82,7 +86,11 @@ export function BillingPage() {
     setError(null);
     setMessage(null);
     if ((next.monthlyPrice ?? 0) > currentPrice) {
-      setCheckout({ mode: 'upgrade', plan: next });
+      if (pendingRequest) {
+        setError('A payment receipt is already waiting for verification.');
+        return;
+      }
+      setCheckout({ plan: next });
       return;
     }
     void applyDowngrade(next.key);
@@ -107,54 +115,54 @@ export function BillingPage() {
 
   const refreshAfterChange = async () => {
     if (!activeWorkspace?.workspaceId) return;
-    const [usageData, invoiceData, methodData] = await Promise.all([
+    const [planData, usageData, invoiceData] = await Promise.all([
+      workspaceService.getBillingPlan(activeWorkspace.workspaceId),
       workspaceService.getBillingUsage(activeWorkspace.workspaceId),
       workspaceService.listInvoices(activeWorkspace.workspaceId),
-      workspaceService.listPaymentMethods(activeWorkspace.workspaceId),
     ]);
+    applyPlanData(planData);
     setUsage(usageData);
     setInvoices(invoiceData.invoices);
-    setMethods(methodData.paymentMethods);
   };
 
-  const payUpgrade = async (card?: CheckoutCard) => {
-    if (!activeWorkspace?.workspaceId || checkout?.mode !== 'upgrade') return;
+  /** Upload the receipt. The plan does NOT change until a super admin verifies it. */
+  const submitProof = async (file: ProofFile) => {
+    if (!activeWorkspace?.workspaceId || !checkout) return;
     setBusy(true);
     setError(null);
     try {
-      const data = await workspaceService.upgradePlan(
-        activeWorkspace.workspaceId,
-        checkout.plan.key,
-        card,
+      const { request } = await workspaceService.submitPaymentRequest(activeWorkspace.workspaceId, {
+        planKey: checkout.plan.key,
+        file,
+      });
+      setPendingRequest(request);
+      setMessage(
+        `Receipt submitted for ${checkout.plan.name}. We'll upgrade your workspace once the payment is verified.`,
       );
-      setSubscription(data.subscription);
-      setPlan(data.plan);
-      setMethods(data.paymentMethods);
-      setMessage(`Demo payment OK. Upgraded to ${data.plan.name}.`);
       setCheckout(null);
-      await refreshAfterChange();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Payment failed.');
+      setError(err instanceof Error ? err.message : 'Could not submit the receipt.');
     } finally {
       setBusy(false);
     }
   };
 
-  const saveCard = async (card?: CheckoutCard) => {
-    if (!activeWorkspace?.workspaceId || !card) return;
+  const cancelPending = async () => {
+    if (!activeWorkspace?.workspaceId || !pendingRequest) return;
     setBusy(true);
     setError(null);
     try {
-      const data = await workspaceService.addPaymentMethod(activeWorkspace.workspaceId, card);
-      setMethods(data.paymentMethods);
-      setMessage('Card saved. You can use it to pay for Pro or Enterprise.');
-      setCheckout(null);
+      await workspaceService.cancelPaymentRequest(activeWorkspace.workspaceId, pendingRequest.id);
+      setPendingRequest(null);
+      setMessage('Payment request cancelled.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save card.');
+      setError(err instanceof Error ? err.message : 'Could not cancel the request.');
     } finally {
       setBusy(false);
     }
   };
+
+  const planName = (key: string) => plans.find((p) => p.key === key)?.name ?? key;
 
   const usedPct = usage
     ? Math.min(100, Math.round((usage.used / Math.max(1, usage.included)) * 100))
@@ -202,6 +210,50 @@ export function BillingPage() {
           {error && !checkout ? <p className="text-[12px] text-[#DC2626]">{error}</p> : null}
           {message ? <p className="text-[12px] text-[#059669]">{message}</p> : null}
 
+          {!loading && pendingRequest ? (
+            <section
+              className="flex flex-col gap-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-4 sm:flex-row sm:items-center sm:justify-between"
+              role="status"
+            >
+              <div className="flex gap-2.5">
+                <Clock className="mt-0.5 size-4 shrink-0 text-[#B45309]" />
+                <div>
+                  <p className="text-[13px] font-semibold text-[#78350F]">
+                    Payment receipt submitted — awaiting verification
+                  </p>
+                  <p className="mt-0.5 text-[12px] text-[#92400E]">
+                    {planName(pendingRequest.planKey)} · {money(pendingRequest.amount, pendingRequest.currency)} ·
+                    sent {fmtDate(pendingRequest.createdAt)}. You stay on {plan?.name ?? 'your current plan'} until
+                    it&apos;s approved.
+                  </p>
+                </div>
+              </div>
+              {isAdmin ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void cancelPending()}
+                  className="h-8 shrink-0 rounded-lg border border-[#FCD34D] bg-white px-3 text-[12px] font-semibold text-[#92400E] hover:bg-[#FEF3C7] disabled:opacity-60"
+                >
+                  Cancel request
+                </button>
+              ) : null}
+            </section>
+          ) : null}
+
+          {!loading && !pendingRequest && lastReviewed?.status === 'rejected' ? (
+            <section className="flex gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4" role="status">
+              <XCircle className="mt-0.5 size-4 shrink-0 text-[#B91C1C]" />
+              <div>
+                <p className="text-[13px] font-semibold text-[#7F1D1D]">Your last payment receipt was not accepted</p>
+                <p className="mt-0.5 text-[12px] text-[#991B1B]">
+                  {lastReviewed.reviewNote || 'No reason given.'} Your plan has not changed — you can upload a new
+                  receipt below.
+                </p>
+              </div>
+            </section>
+          ) : null}
+
           {!loading && usage ? (
             <section className="rounded-xl border border-[#E8ECF1] bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
               <div className="mb-3 flex items-center gap-2">
@@ -224,6 +276,38 @@ export function BillingPage() {
                 {subscription ? ` · ${subscription.status}` : ''}
                 {plan ? ` · ${money(plan.monthlyPrice ?? 0)} / month` : ''}
               </p>
+            </section>
+          ) : null}
+
+          {!loading && limits ? (
+            <section className="rounded-xl border border-[#E8ECF1] bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+              <h2 className="mb-3 text-[13px] font-semibold text-[#151D2B]">Plan limits</h2>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Meter
+                  label="Members (incl. pending invites)"
+                  used={limits.members.seatsUsed}
+                  limit={limits.members.limit}
+                  format={(n) => String(n)}
+                />
+                <Meter
+                  label="Meetings running at once"
+                  used={limits.concurrentMeetings.used}
+                  limit={limits.concurrentMeetings.limit}
+                  format={(n) => String(n)}
+                />
+                <Meter
+                  label="Recording storage"
+                  used={limits.recordingStorage.usedBytes}
+                  limit={limits.recordingStorage.limitBytes}
+                  format={formatGb}
+                />
+              </div>
+              {limits.minutes.hardCap ? (
+                <p className="mt-3 text-[11px] text-[#8A94A6]">
+                  The Free plan stops new meetings once its {limits.minutes.included.toLocaleString()} included minutes
+                  are used. Paid plans bill extra minutes instead.
+                </p>
+              ) : null}
             </section>
           ) : null}
 
@@ -262,11 +346,15 @@ export function BillingPage() {
                   {isAdmin && !active ? (
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || (isUpgrade && Boolean(pendingRequest))}
                       onClick={() => startPlanChange(p)}
                       className="mt-4 h-9 w-full rounded-xl bg-[#016BE6] text-[12px] font-semibold text-white hover:bg-[#0056EF] disabled:opacity-60"
                     >
-                      {isUpgrade ? `Pay ${money(p.monthlyPrice ?? 0)} · Upgrade to ${p.name}` : `Switch to ${p.name}`}
+                      {isUpgrade
+                        ? pendingRequest?.planKey === p.key
+                          ? 'Awaiting verification'
+                          : `Upgrade to ${p.name} · ${money(p.monthlyPrice ?? 0)}`
+                        : `Switch to ${p.name}`}
                     </button>
                   ) : null}
                 </div>
@@ -293,44 +381,6 @@ export function BillingPage() {
           {!isAdmin ? (
             <p className="text-[12px] text-[#8A94A6]">Only a workspace admin can change the billing plan.</p>
           ) : null}
-
-          <section className="rounded-xl border border-[#E8ECF1] bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <h2 className="text-[13px] font-semibold text-[#151D2B]">Payment method</h2>
-              {isAdmin ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError(null);
-                    setCheckout({ mode: 'card' });
-                  }}
-                  className="text-[12px] font-semibold text-[#016BE6]"
-                >
-                  Add card
-                </button>
-              ) : null}
-            </div>
-            {methods.length === 0 ? (
-              <p className="text-[12px] text-[#6F7B8C]">
-                No card on file. Pay with a card to upgrade to Pro or Enterprise. Only the brand, last 4 digits,
-                and expiry are saved.
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {methods.map((m) => (
-                  <li key={m.id} className="flex items-center justify-between rounded-lg border border-[#F1F4F8] px-3 py-2">
-                    <p className="text-[12px] font-semibold text-[#151D2B]">
-                      {m.brand.charAt(0).toUpperCase() + m.brand.slice(1)} •••• {m.last4}
-                    </p>
-                    <p className="text-[11px] text-[#6F7B8C]">
-                      {m.exp}
-                      {m.isDefault ? ' · Default' : ''}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
 
           <section className="overflow-hidden rounded-xl border border-[#E8ECF1] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
             <div className="border-b border-[#F1F4F8] px-4 py-3">
@@ -369,23 +419,18 @@ export function BillingPage() {
         </div>
       </div>
 
-      <PlanCheckoutModal
+      <PaymentProofModal
         open={Boolean(checkout)}
-        mode={checkout?.mode === 'card' ? 'card' : 'upgrade'}
-        title={
-          checkout?.mode === 'upgrade'
-            ? `Upgrade to ${checkout.plan.name}`
-            : 'Add payment method'
-        }
-        amount={checkout?.mode === 'upgrade' ? checkout.plan.monthlyPrice ?? 0 : 0}
-        savedMethods={methods}
+        title={checkout ? `Upgrade to ${checkout.plan.name}` : 'Upgrade plan'}
+        amount={checkout?.plan.monthlyPrice ?? 0}
+        currentPlanName={plan?.name}
         busy={busy}
         error={error}
         onClose={() => {
           setCheckout(null);
           setError(null);
         }}
-        onPay={checkout?.mode === 'card' ? saveCard : payUpgrade}
+        onSubmit={submitProof}
       />
     </div>
   );
@@ -396,6 +441,44 @@ function Stat({ label, value }: { label: string; value: string }) {
     <div className="rounded-lg border border-[#F1F4F8] bg-[#F8FAFC] px-3 py-2.5">
       <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8A94A6]">{label}</p>
       <p className="mt-1 text-[16px] font-bold text-[#151D2B]">{value}</p>
+    </div>
+  );
+}
+
+function formatGb(bytes: number): string {
+  const gb = bytes / 1024 ** 3;
+  return gb >= 10 ? `${Math.round(gb)} GB` : `${gb.toFixed(gb >= 1 ? 1 : 2)} GB`;
+}
+
+function Meter({
+  label,
+  used,
+  limit,
+  format,
+}: {
+  label: string;
+  used: number;
+  limit: number;
+  format: (n: number) => string;
+}) {
+  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 100;
+  const tone = pct >= 100 ? 'bg-[#DC2626]' : pct >= 80 ? 'bg-[#D97706]' : 'bg-[#016BE6]';
+  return (
+    <div className="rounded-lg border border-[#F1F4F8] bg-[#F8FAFC] px-3 py-2.5">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8A94A6]">{label}</p>
+      <p className="mt-1 text-[14px] font-bold text-[#151D2B]">
+        {format(used)} <span className="text-[12px] font-medium text-[#6F7B8C]">/ {format(limit)}</span>
+      </p>
+      <div
+        className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#E8EEF5]"
+        role="progressbar"
+        aria-label={label}
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div className={`h-full rounded-full ${tone}`} style={{ width: `${pct}%` }} />
+      </div>
     </div>
   );
 }

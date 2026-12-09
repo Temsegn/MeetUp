@@ -1,3 +1,4 @@
+import { showToast } from '../../lib/toast';
 import { API_URL } from '../../lib/apiUrl';
 /**
  * Auth API client.
@@ -28,6 +29,8 @@ let sessionExpiredNotified = false;
 /** Allow a new session-expired cycle after a successful sign-in. */
 export function resetSessionExpiredGuard(): void {
   sessionExpiredNotified = false;
+  sessionEndReason = 'expired';
+  sessionEndMessage = '';
 }
 
 export function subscribeSessionExpired(listener: SessionExpiredListener): () => void {
@@ -35,6 +38,20 @@ export function subscribeSessionExpired(listener: SessionExpiredListener): () =>
   return () => {
     sessionExpiredListeners.delete(listener);
   };
+}
+
+/** Why the session ended — lets the sign-in page say "suspended" instead of "expired". */
+let sessionEndReason: 'expired' | 'suspended' = 'expired';
+let sessionEndMessage = '';
+export function getSessionEndReason(): { reason: 'expired' | 'suspended'; message: string } {
+  return { reason: sessionEndReason, message: sessionEndMessage };
+}
+
+/** Account suspended / banned: end the session everywhere in this tab. */
+export function notifyAccountSuspended(message?: string): void {
+  sessionEndReason = 'suspended';
+  sessionEndMessage = message || 'Your account has been suspended. Contact support for help.';
+  notifySessionExpired();
 }
 
 export function notifySessionExpired(): void {
@@ -217,6 +234,13 @@ export async function refreshSession(): Promise<boolean> {
           ? await locks.request('samtal-auth-refresh', doRefresh)
           : await doRefresh();
         if (!res.ok) {
+          if (res.status === 403) {
+            const body = (await res.clone().json().catch(() => ({}))) as { code?: string; error?: string };
+            if (body.code === 'ACCOUNT_SUSPENDED') {
+              sessionEndReason = 'suspended';
+              sessionEndMessage = body.error || '';
+            }
+          }
           // A missing refresh cookie must not erase a token issued while this
           // request was in flight (login racing a background 401).
           if (accessTokenEpoch === epochAtStart) accessToken = null;
@@ -285,7 +309,14 @@ export async function apiFetch<T>(path: string, opts: FetchOptions = {}, allowRe
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const message = (data as { error?: string }).error ?? 'Request failed.';
-    throw new ApiError(message, res.status, (data as { code?: string }).code);
+    const code = (data as { code?: string }).code;
+    if (code === 'ACCOUNT_SUSPENDED' && sentToken) {
+      notifyAccountSuspended(message);
+    } else if (code === 'PLAN_LIMIT') {
+      // Hard plan limit: one consistent prompt with a path to upgrade.
+      showToast(message, 'error', { label: 'Upgrade plan', href: '/app/billing' });
+    }
+    throw new ApiError(message, res.status, code);
   }
   return data as T;
 }
@@ -345,13 +376,12 @@ export const authService = {
     company?: string;
     teamSize?: string;
   }): Promise<User> {
-    const data = await apiFetch<AuthResponse>('/auth/signup', {
+    // No session is issued until the email is verified.
+    const data = await apiFetch<{ user: User; verificationRequired?: boolean }>('/auth/signup', {
       method: 'POST',
       body: input,
       auth: false,
     });
-    accessToken = extractAccessToken(data);
-    resetSessionExpiredGuard();
     return normalizeUser(data.user);
   },
 

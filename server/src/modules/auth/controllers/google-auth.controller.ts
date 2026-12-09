@@ -2,7 +2,6 @@ import { Request, Response, NextFunction } from 'express';
 import { publicFrontendUrl } from '../../../config/env';
 import { AuthDeps, authRepository } from '../auth.repository';
 import { createGoogleAuthService, isGoogleOAuthConfigured } from '../services/google-auth.service';
-import { tokenService } from '../services/token.service';
 import { getRequestContext } from '../auth.types';
 import {
   OAUTH_STATE_COOKIE_NAME,
@@ -47,22 +46,29 @@ export function createGoogleAuthController(deps: AuthDeps = authRepository) {
         }
 
         const ctx = getRequestContext(req);
-        const { user, session } = await google.handleCallback(code, state, cookieState, ctx);
-        const tokens = tokenService.issueAccessToken(user.id, session.id);
+        const { session } = await google.handleCallback(code, state, cookieState, ctx);
         setRefreshCookie(res, session.refreshToken, session.expiresAt.getTime() - Date.now());
 
-        // Access token cannot be set as HttpOnly from another origin easily —
-        // hand it via hash (preferred) and query (fallback) so the SPA can store it.
+        // No token in the URL (it would land in proxy logs and history).
+        // The SPA calls /auth/refresh with the HttpOnly cookie set above.
         const redirect = new URL(publicFrontendUrl('/auth/oauth/callback'));
-        redirect.searchParams.set('access_token', tokens.accessToken);
-        redirect.hash = `access_token=${encodeURIComponent(tokens.accessToken)}`;
         res.redirect(redirect.toString());
       } catch (err) {
         // Prefer redirect over JSON so the browser UX stays on the SPA.
         const message = err instanceof Error ? err.message : 'google_failed';
+        const code =
+          err && typeof err === 'object' && 'code' in err && typeof (err as { code: unknown }).code === 'string'
+            ? (err as { code: string }).code
+            : 'google_failed';
+        const errorKey =
+          code === 'ACCOUNT_SUSPENDED'
+            ? 'account_suspended'
+            : code === 'GOOGLE_EMAIL_UNVERIFIED'
+              ? 'google_email_unverified'
+              : 'google_failed';
         res.redirect(
           publicFrontendUrl(
-            `/auth?error=${encodeURIComponent('google_failed')}&detail=${encodeURIComponent(message)}`
+            `/auth?error=${encodeURIComponent(errorKey)}&detail=${encodeURIComponent(message)}`
           )
         );
       }

@@ -1,5 +1,5 @@
 import { io, Socket } from 'socket.io-client';
-import { getAccessToken } from '../auth/auth.service';
+import { getAccessToken, notifyAccountSuspended } from '../auth/auth.service';
 import { API_URL } from '../../lib/apiUrl';
 
 
@@ -55,6 +55,19 @@ export function connectDmSocket(): Socket | null {
     reconnectionAttempts: Infinity,
     reconnectionDelay: 800,
     reconnectionDelayMax: 8000,
+  });
+
+  const sock = dmSocket;
+  sock.on('connect_error', (err) => {
+    if (err.message.startsWith('ACCOUNT_SUSPENDED')) {
+      sock.io.opts.reconnection = false;
+      sock.disconnect();
+      notifyAccountSuspended();
+    }
+  });
+  sock.on('force-disconnect', (payload: { reason?: string; message?: string }) => {
+    sock.io.opts.reconnection = false;
+    if (payload?.reason === 'ACCOUNT_SUSPENDED') notifyAccountSuspended(payload.message);
   });
 
   return dmSocket;

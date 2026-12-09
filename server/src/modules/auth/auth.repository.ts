@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { invalidateSessionCache } from './services/session-check';
 import { User } from '../../database/models/User.model';
 import { RefreshSession } from '../../database/models/RefreshSession.model';
 import { PasswordResetToken } from '../../database/models/PasswordResetToken.model';
@@ -301,12 +302,14 @@ export const authRepository: AuthDeps = {
       { _id: toObjectId(sessionId) },
       { $set: { revokedAt: at, revokedReason: reason } }
     );
+    invalidateSessionCache(sessionId);
   },
   revokeSessionFamily: async (familyId, reason, at) => {
     const res = await RefreshSession.updateMany(
       { familyId, revokedAt: null },
       { $set: { revokedAt: at, revokedReason: reason } }
     );
+    invalidateSessionCache();
     return res.modifiedCount ?? 0;
   },
   revokeUserSessions: async (userId, { exceptSessionId, reason, at }) => {
@@ -315,6 +318,7 @@ export const authRepository: AuthDeps = {
     const res = await RefreshSession.updateMany(query, {
       $set: { revokedAt: at, revokedReason: reason },
     });
+    invalidateSessionCache();
     return res.modifiedCount ?? 0;
   },
   findUserSessions: async (userId) => {

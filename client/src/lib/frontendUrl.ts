@@ -94,9 +94,12 @@ export function workspaceInviteUrl(token: string): string {
   return frontendUrl(`/auth/invite?token=${encodeURIComponent(token)}`);
 }
 
-export function guestJoinUrl(roomId: string, email?: string): string {
-  const query = email ? `?email=${encodeURIComponent(email)}` : '';
-  return frontendUrl(`/join/${encodeURIComponent(roomId)}${query}`);
+/**
+ * Shareable join link. Signed-in members can use it directly; guests need the
+ * personal invite link from their invitation email (it carries `?invite=`).
+ */
+export function guestJoinUrl(roomId: string): string {
+  return frontendUrl(`/join/${encodeURIComponent(roomId)}`);
 }
 
 export function meetingRoomUrl(roomId: string): string {

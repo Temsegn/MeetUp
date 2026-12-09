@@ -46,8 +46,10 @@ export function meetingInviteEmail(input: {
   supportEmail?: string | null;
   /** Signed RSVP links (Accept / Maybe / Decline). Omitted for cancellations. */
   rsvp?: { accept: string; tentative: string; decline: string } | null;
+  /** Personal join link (with the invitee's `invite` token). */
+  joinUrl?: string;
 }): { subject: string; text: string; html: string; joinUrl: string } {
-  const joinUrl = `${env.FRONTEND_URL}/join/${encodeURIComponent(input.roomId)}?email=${encodeURIComponent(input.inviteeEmail)}`;
+  const joinUrl = input.joinUrl ?? `${env.FRONTEND_URL}/join/${encodeURIComponent(input.roomId)}`;
   const tz = (input.timezone && input.timezone.trim()) || 'Asia/Riyadh';
   const when = formatWhen(input.scheduledAt, tz);
   const ends = formatWhen(input.endsAt, tz);

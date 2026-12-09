@@ -9,7 +9,7 @@ const envSchema = z.object({
 
   // CORS — comma-separated list of allowed origins.
   // In production, must be explicit (no wildcard).
-  CORS_ORIGINS: z.string().default('http://46.246.120.148:8980,http://localhost:5173'),
+  CORS_ORIGINS: z.string().default('http://localhost:5173,http://localhost:8080'),
 
   MONGODB_URI: z.string().default('mongodb://127.0.0.1:27017/meetspace'),
 
@@ -32,7 +32,7 @@ const envSchema = z.object({
   LOGIN_LOCKOUT_WINDOW_MS: z.string().default('900000').transform(Number), // 15 min
 
   // Frontend base URL used to build verification / reset / OAuth return links.
-  FRONTEND_URL: z.string().default('http://46.246.120.148:8980').transform((val) => val.replace(/\/+$/, '')),
+  FRONTEND_URL: z.string().default('http://localhost:5173').transform((val) => val.replace(/\/+$/, '')),
   // Optional cookie domain (e.g. '.example.com') for cross-subdomain auth.
   COOKIE_DOMAIN: z.string().optional(),
   // Override Secure cookie flag. Unset = derive from FRONTEND_URL (https → true).
@@ -58,7 +58,7 @@ const envSchema = z.object({
 
   // Rate limiting (raised: ICE/reconnect storms were locking users out of join)
   RATE_LIMIT_WINDOW_MS: z.string().default('900000').transform(Number), // 15 minutes
-  RATE_LIMIT_MAX:       z.string().default('3000').transform(Number),
+  RATE_LIMIT_MAX:       z.string().default('1500').transform(Number),
   // Express "trust proxy": hops of reverse proxies in front of the API.
   // 1 = Docker nginx only; 2 = host HTTPS proxy + Docker nginx.
   TRUST_PROXY: z.string().default('1'),
@@ -91,6 +91,9 @@ const envSchema = z.object({
   // Optional override for recordings only (legacy). Default: {STORAGE_DIR}/recordings
   RECORDINGS_DIR: z.string().optional(),
   RECORDING_FFMPEG_PATH: z.string().optional(),
+
+  // Bearer token for Prometheus scraping of /metrics. Unset = loopback only.
+  METRICS_TOKEN: z.string().optional(),
 
   // Logging
   LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
@@ -132,8 +135,15 @@ const smtpSecure =
   data.SMTP_SECURE === 'true' ||
   (data.SMTP_SECURE === undefined && data.SMTP_PORT === 465);
 
-// In production, reject wildcard CORS explicitly
+// In production, reject wildcard CORS explicitly and require explicit URLs
+// (no baked-in host defaults).
 if (data.NODE_ENV === 'production') {
+  for (const key of ['FRONTEND_URL', 'CORS_ORIGINS'] as const) {
+    if (!process.env[key]?.trim()) {
+      console.error(`❌ ${key} must be set explicitly in production.`);
+      process.exit(1);
+    }
+  }
   const origins = data.CORS_ORIGINS.split(',').map(o => o.trim());
   if (origins.includes('*')) {
     console.error('❌ CORS_ORIGINS cannot be "*" in production. Set explicit origins.');

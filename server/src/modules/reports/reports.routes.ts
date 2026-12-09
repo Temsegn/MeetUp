@@ -4,11 +4,12 @@ import { requireWorkspace } from '../workspace/workspace.middleware';
 import { AuthRequest } from '../auth/auth.types';
 import { buildMeetingVisibilityFilter } from '../meetings/services/meeting-join-authz.service';
 import { buildReportsOverview, parseReportTypes } from './reports.service';
+import { requirePlanFeature } from '../billing/plan-limits';
 
 const router = Router();
 
 /** Admin sees every workspace meeting. Members see only their own, invited, and team meetings. */
-router.get('/overview', requireWorkspace('member'), async (req: AuthRequest, res) => {
+router.get('/overview', requireWorkspace('member'), requirePlanFeature('reports'), async (req: AuthRequest, res) => {
   const workspaceId = new Types.ObjectId(req.workspaceId!);
   const q = req.query as Record<string, string>;
   const range = parseInt(q.range ?? '30', 10);

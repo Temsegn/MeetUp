@@ -1,5 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 import { API_URL } from '../../lib/apiUrl';
+import { notifyAccountSuspended } from '../auth/auth.service';
 
 let currentSocket: Socket | null = null;
 
@@ -74,6 +75,17 @@ export function createSocketClient(token: string): Socket {
 
   socket.on('connect_error', (err) => {
     console.error('[Socket] Connection error', err.message);
+    if (err.message.startsWith('ACCOUNT_SUSPENDED')) {
+      socket.io.opts.reconnection = false;
+      socket.disconnect();
+      notifyAccountSuspended();
+    }
+  });
+
+  // Server-side removal (account suspended / banned). Do not reconnect.
+  socket.on('force-disconnect', (payload: { reason?: string; message?: string }) => {
+    socket.io.opts.reconnection = false;
+    if (payload?.reason === 'ACCOUNT_SUSPENDED') notifyAccountSuspended(payload.message);
   });
 
   socket.on('disconnect', (reason) => {

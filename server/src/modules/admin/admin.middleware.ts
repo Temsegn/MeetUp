@@ -23,3 +23,12 @@ export async function requirePlatformAdmin(
     next(err);
   }
 }
+
+/** Stricter guard: only platform super_admins (billing / payment verification). */
+export function requireSuperAdmin(req: AuthRequest, _res: Response, next: NextFunction): void {
+  if (!req.user) return next(new AuthError('Authentication required.'));
+  if (req.user.platformRole !== 'super_admin') {
+    return next(new ForbiddenError('Only a super admin can do this.'));
+  }
+  next();
+}

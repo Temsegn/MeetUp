@@ -1,7 +1,7 @@
 import { API_URL } from '../../../lib/apiUrl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { MonitorUp } from 'lucide-react';
+import { MonitorUp, X } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { getAccessToken } from '../../../services/auth/auth.service';
 import { meetingsService, type Meeting } from '../../../services/meetings/meetings.service';
@@ -11,6 +11,7 @@ import { recoveryBannerCopy } from '../../meeting/lib/connection-recovery';
 import {
   loadGuestDisplayName,
   saveGuestDisplayName,
+  inviteTokenEmail,
 } from '../../meeting/lib/guest-display-name';
 import { setLiveMeetingPresence } from '../../meeting/lib/live-meeting-presence';
 import { useLocalMedia } from '../../media/hooks/useLocalMedia';
@@ -50,23 +51,22 @@ export function LiveMeetingPage() {
   const navigate = useNavigate();
   const { user, activeWorkspace } = useAuth();
   const meetingShell = useLiveMeetingShell();
+  // Guests join with the personal token from their invitation email; the
+  // invited address comes from that token, never from a typed field.
+  const inviteToken = searchParams.get('invite')?.trim() || null;
+  const inviteEmail = inviteTokenEmail(inviteToken);
   const [displayName, setDisplayName] = useState(() => {
     if (user?.name) return user.name;
-    const email = searchParams.get('email')?.trim().toLowerCase() ?? '';
-    if (roomId && email) return loadGuestDisplayName(roomId, email) ?? '';
+    if (roomId && inviteEmail) return loadGuestDisplayName(roomId, inviteEmail) ?? '';
     return '';
   });
-  const [guestEmail, setGuestEmail] = useState(() => {
-    const fromQuery = searchParams.get('email')?.trim().toLowerCase() ?? '';
-    return fromQuery;
-  });
-  const guestEmailLocked = Boolean(searchParams.get('email')?.trim());
+  const [guestEmail, setGuestEmail] = useState(() => inviteEmail);
+  const guestEmailLocked = Boolean(inviteToken);
   const [guestToken, setGuestToken] = useState<string | null>(null);
   const [guestUserId, setGuestUserId] = useState<string | null>(null);
   const [nameRemembered, setNameRemembered] = useState(() => {
     if (user?.name) return true;
-    const email = searchParams.get('email')?.trim().toLowerCase() ?? '';
-    return Boolean(roomId && email && loadGuestDisplayName(roomId, email));
+    return Boolean(roomId && inviteEmail && loadGuestDisplayName(roomId, inviteEmail));
   });
   const autoJoinAttemptedRef = useRef(false);
   const [waitingList, setWaitingList] = useState<
@@ -88,6 +88,10 @@ export function LiveMeetingPage() {
   // Start collapsed — xl side rail stays visible; panels expand on demand.
   const [showParticipants, setShowParticipants] = useState(false);
   const [showChat, setShowChat] = useState(false);
+  /** Chat messages from others that arrived while the chat panel was closed. */
+  const [unreadChat, setUnreadChat] = useState(0);
+  const showChatRef = useRef(showChat);
+  showChatRef.current = showChat;
   const [whiteboardOpen, setWhiteboardOpen] = useState(false);
   const [chatDisabled, setChatDisabled] = useState(false);
   const [pendingRemoteShare, setPendingRemoteShare] = useState(false);
@@ -112,6 +116,10 @@ export function LiveMeetingPage() {
   const autoRecordStartedRef = useRef(false);
   /** When true, navigation/leave is intentional (Leave / End / host ended). */
   const allowLeaveRef = useRef(false);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
 
   const addToast = useCallback((message: string) => {
     const id = crypto.randomUUID();
@@ -215,6 +223,8 @@ export function LiveMeetingPage() {
     remoteStreams,
     socket,
     creatorId,
+    isRecording: roomRecording,
+    recordingStartedAt: roomRecordingStartedAt,
   } = useMeeting(roomId, accessToken, effectiveName, effectiveUserId, addToast);
 
   const isHost = Boolean(effectiveUserId && creatorId && effectiveUserId === creatorId);
@@ -394,22 +404,24 @@ export function LiveMeetingPage() {
     try {
       let token = getAccessToken();
       if (!token) {
-        const email = guestEmail.trim().toLowerCase();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          throw new Error('Enter the email you were invited with.');
+        if (!inviteToken) {
+          throw new Error(
+            'Guests join with the personal link from their invitation email. Open that link, or sign in.',
+          );
         }
+        const email = inviteEmail;
         const res = await fetch(`${API_URL}/auth/guest`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify({ name: displayName.trim(), roomId, email }),
+          body: JSON.stringify({ name: displayName.trim(), roomId, inviteToken }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Could not join as guest');
         token = data.tokens?.accessToken as string;
         setGuestToken(token);
         setGuestUserId(data.user?.id ?? null);
-        saveGuestDisplayName(roomId, email, displayName.trim());
+        if (email) saveGuestDisplayName(roomId, email, displayName.trim());
         setNameRemembered(true);
       }
 
@@ -710,6 +722,14 @@ export function LiveMeetingPage() {
   };
 
   const handleShareScreen = async () => {
+    // Phone browsers (iOS Safari, Android Chrome) don't implement screen capture,
+    // so getDisplayMedia is missing — explain instead of failing silently.
+    if (!screenStream && typeof navigator.mediaDevices?.getDisplayMedia !== 'function') {
+      addToast(
+        "Screen sharing isn't supported in this browser. Join from a computer (Chrome, Edge, Firefox or Safari) to share your screen.",
+      );
+      return;
+    }
     try {
       const sess = session.current;
       if (!sess) {
@@ -727,7 +747,10 @@ export function LiveMeetingPage() {
       }
       for (const p of sess.getProducersBySource('screen')) await sess.closeProducer(p.id);
       const stream = await startScreenShare();
-      if (!stream) return;
+      if (!stream) {
+        addToast('Screen sharing was cancelled or blocked by the browser');
+        return;
+      }
       for (const track of stream.getVideoTracks()) {
         const producer = await sess.produce(track, 'screen');
         track.addEventListener('ended', () => {
@@ -1037,11 +1060,46 @@ export function LiveMeetingPage() {
     [tiles, peers, isHost, creatorId],
   );
 
+  // Elapsed REC time: the host uses its own recorder clock; everyone else
+  // uses the start time relayed by the server.
+  const effectiveRecordingStartedAt = isRecording
+    ? recordingStartedAt
+    : roomRecording
+      ? roomRecordingStartedAt
+      : null;
+  const showRecordingBadge = isRecording || roomRecording;
+
   useEffect(() => {
-    if (!isRecording || !recordingStartedAt) return;
+    if (!effectiveRecordingStartedAt) return;
+    setRecordingTick(Date.now());
     const id = window.setInterval(() => setRecordingTick(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [isRecording, recordingStartedAt]);
+  }, [effectiveRecordingStartedAt]);
+
+  // Tell the room when the host's browser recorder starts/stops so every
+  // participant is notified. Re-sent after a rejoin; the server ignores repeats.
+  useEffect(() => {
+    if (!socket || !joined || !isHost) return;
+    socket.emit('meeting-recording-state', { roomId, recording: isRecording }, () => {});
+  }, [socket, joined, isHost, roomId, isRecording]);
+
+  // Unread badge on the Chat control while the panel is closed.
+  useEffect(() => {
+    if (!socket || !joined) return;
+    const onChatMessage = (msg: { senderId?: string }) => {
+      if (showChatRef.current) return;
+      if (effectiveUserId && String(msg?.senderId) === String(effectiveUserId)) return;
+      setUnreadChat((n) => n + 1);
+    };
+    socket.on('chat-message', onChatMessage);
+    return () => {
+      socket.off('chat-message', onChatMessage);
+    };
+  }, [socket, joined, effectiveUserId]);
+
+  useEffect(() => {
+    if (showChat) setUnreadChat(0);
+  }, [showChat]);
 
   // Controlled peer publishes UI state so the controller mirrors mute/camera/hand/share.
   useEffect(() => {
@@ -1274,7 +1332,7 @@ export function LiveMeetingPage() {
         guestEmail={guestEmail}
         onGuestEmailChange={guestEmailLocked ? undefined : setGuestEmail}
         guestEmailLocked={guestEmailLocked}
-        requireGuestEmail={isGuestJoin}
+        requireGuestEmail={isGuestJoin && guestEmailLocked}
         avatarUrl={user?.avatarUrl}
         avatarColor={user?.avatarColor}
         localStream={localStream}
@@ -1322,10 +1380,10 @@ export function LiveMeetingPage() {
             scheduledAt={meetingMeta?.scheduledAt}
             durationMinutes={meetingMeta?.duration}
             startedAt={meetingMeta?.startedAt}
-            recording={isHost && isRecording}
+            recording={showRecordingBadge}
             recordingElapsedMs={
-              isRecording && recordingStartedAt
-                ? Math.max(0, recordingTick - recordingStartedAt)
+              effectiveRecordingStartedAt
+                ? Math.max(0, recordingTick - effectiveRecordingStartedAt)
                 : 0
             }
             userName={effectiveName}
@@ -1554,6 +1612,7 @@ export function LiveMeetingPage() {
           whiteboardOpen={whiteboardOpen}
           participantsOpen={showParticipants}
           chatOpen={showChat}
+          chatUnread={unreadChat}
           canEndMeeting={isHost && !controllingRemote}
           canRecord={isHost && !controllingRemote}
           canLock={isHost && !controllingRemote}
@@ -1712,7 +1771,9 @@ export function LiveMeetingPage() {
       />
 
       {panelOpen ? (
-        <div className="fixed inset-0 z-40 xl:hidden">
+        // Phone / tablet: a real bottom sheet above the control bar, sized with
+        // dvh so it shrinks with the on-screen keyboard and keeps the input visible.
+        <div className="fixed inset-0 z-[75] xl:hidden">
           <button
             type="button"
             className="absolute inset-0 bg-black/40"
@@ -1722,9 +1783,17 @@ export function LiveMeetingPage() {
               setShowChat(false);
             }}
           />
-          <div className="absolute inset-x-0 bottom-[4.75rem] flex min-h-[45svh] max-h-[min(70svh,calc(100dvh-9rem))] flex-col rounded-t-2xl border-t border-[#E1E7EE] bg-white p-3 shadow-[0_-12px_40px_rgba(15,23,42,0.16)] sm:bottom-[5.25rem]">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={showChat ? 'Meeting chat' : 'Participants'}
+            className="absolute inset-x-0 bottom-0 flex h-[min(85dvh,calc(100dvh-3rem))] flex-col overflow-hidden rounded-t-2xl bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_40px_rgba(15,23,42,0.16)] sm:inset-x-auto sm:right-3 sm:bottom-3 sm:h-[min(80dvh,640px)] sm:w-[400px] sm:rounded-2xl"
+          >
+          <div className="flex shrink-0 justify-center pt-2 sm:hidden" aria-hidden>
+            <span className="h-1 w-10 rounded-full bg-[#CBD5E1]" />
+          </div>
           {showParticipants ? (
-            <div className="min-h-0 flex-1">
+            <div className={cn('min-h-0 p-2', showChat ? 'hidden' : 'flex-1')}>
             <ParticipantsPanel
               participants={panelPeople}
               waiting={waitingList}
@@ -1742,6 +1811,7 @@ export function LiveMeetingPage() {
           {showChat ? (
             <div className="min-h-0 flex-1">
             <MeetingChatPanel
+              variant="sheet"
               roomId={roomId}
               peerId={participantId}
               userId={effectiveUserId ?? ''}
@@ -1921,10 +1991,25 @@ export function LiveMeetingPage() {
         </section>
       ) : null}
 
-      <div className="pointer-events-none fixed top-3 left-1/2 z-[10000] flex -translate-x-1/2 flex-wrap justify-center gap-2 px-2">
+      <div
+        className="pointer-events-none fixed top-3 left-1/2 z-[10000] flex w-[min(420px,calc(100vw-1.5rem))] -translate-x-1/2 flex-col items-center gap-2"
+        aria-live="polite"
+      >
         {toasts.map((t) => (
-          <div key={t.id} className="rounded-full border border-[#E8ECF1] bg-white px-4 py-2 text-[12px] text-[#151D2B] shadow-lg">
-            {t.message}
+          <div
+            key={t.id}
+            role="status"
+            className="pointer-events-auto flex w-fit max-w-full items-center gap-2 rounded-md border border-[#016BE6] bg-white py-1.5 pl-3 pr-1 text-[13px] font-medium text-[#151D2B] shadow-[0_4px_16px_rgba(1,107,230,0.12)]"
+          >
+            <span className="min-w-0 break-words">{t.message}</span>
+            <button
+              type="button"
+              onClick={() => dismissToast(t.id)}
+              className="flex size-6 shrink-0 items-center justify-center rounded text-[#016BE6] hover:bg-[#E8F1FF]"
+              aria-label="Dismiss notification"
+            >
+              <X className="size-3.5" strokeWidth={2.25} />
+            </button>
           </div>
         ))}
       </div>

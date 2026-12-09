@@ -6,6 +6,7 @@ import { MeetingRsvp, type RsvpResponse } from '../../../database/models/Meeting
 import { User } from '../../../database/models/User.model';
 import { NotFoundError, ValidationError } from '../../../shared/errors/AppError';
 import { buildGoogleCalendarUrl, meetingJoinUrl } from '../calendar/meeting-ics';
+import { joinTokenForMeeting } from '../services/meeting-join-token';
 
 /**
  * RSVP links in invitation emails.
@@ -83,6 +84,7 @@ export async function getRsvp(token: string) {
       type: meeting.type ?? null,
       status: meeting.status,
       roomId: meeting.roomId,
+      joinUrl: meetingJoinUrl(meeting.roomId, joinTokenForMeeting(meeting, email)),
       googleCalendarUrl:
         start && end
           ? buildGoogleCalendarUrl({
@@ -91,7 +93,7 @@ export async function getRsvp(token: string) {
               end,
               description: meeting.description ?? '',
               location: meeting.location ?? '',
-              joinUrl: meetingJoinUrl(meeting.roomId, email),
+              joinUrl: meetingJoinUrl(meeting.roomId, joinTokenForMeeting(meeting, email)),
             })
           : null,
     },

@@ -145,21 +145,48 @@ export interface BillingSubscription {
   participantMinutesIncluded: number;
 }
 
-export interface PaymentMethodInfo {
+export type PaymentRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+/** A receipt uploaded for a plan upgrade / invoice, awaiting super-admin verification. */
+export interface PaymentRequest {
   id: string;
-  brand: string;
-  last4: string;
-  exp: string;
-  holderName?: string;
-  isDefault?: boolean;
+  workspaceId: string;
+  requestedBy: string;
+  planKey: 'free' | 'pro' | 'enterprise';
+  invoiceId: string | null;
+  amount: number;
+  currency: string;
+  proof: { mimeType: string; name: string; bytes: number };
+  status: PaymentRequestStatus;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNote: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export interface CheckoutCard {
-  holderName: string;
-  number: string;
-  expMonth: number;
-  expYear: number;
-  cvc: string;
+/** Live usage against the plan's enforced limits. */
+export interface PlanUsageSnapshot {
+  effectivePlanKey: 'free' | 'pro' | 'enterprise';
+  members: { used: number; seatsUsed: number; limit: number };
+  concurrentMeetings: { used: number; limit: number };
+  recordingStorage: { usedBytes: number; limitBytes: number };
+  minutes: { used: number; included: number; hardCap: boolean };
+  features: PlanInfo['features'];
+}
+
+export interface BillingPlanResponse {
+  subscription: BillingSubscription;
+  plan: PlanInfo | null;
+  usage: PlanUsageSnapshot;
+  pendingRequest: PaymentRequest | null;
+  lastReviewedRequest: PaymentRequest | null;
+}
+
+export interface ProofFile {
+  name: string;
+  mimeType: string;
+  dataBase64: string;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -339,7 +366,7 @@ export const workspaceService = {
     return data.plans;
   },
 
-  async getBillingPlan(workspaceId: string): Promise<{ subscription: BillingSubscription; plan: PlanInfo | null }> {
+  async getBillingPlan(workspaceId: string): Promise<BillingPlanResponse> {
     return apiFetch('/billing/plan', {
       headers: workspaceHeaders(workspaceId),
     });
@@ -378,37 +405,27 @@ export const workspaceService = {
     });
   },
 
-  async payInvoice(workspaceId: string, invoiceId: string, card?: CheckoutCard) {
-    return apiFetch<BillingInvoice>(`/billing/invoices/${invoiceId}/pay`, {
-      method: 'POST',
-      body: card ? { card } : {},
+  async listPaymentRequests(workspaceId: string) {
+    return apiFetch<{ requests: PaymentRequest[] }>('/billing/payment-requests', {
       headers: workspaceHeaders(workspaceId),
     });
   },
 
-  async listPaymentMethods(workspaceId: string) {
-    return apiFetch<{ paymentMethods: PaymentMethodInfo[] }>('/billing/payment-methods', {
+  /** Upload a payment receipt. The plan changes only after a super admin verifies it. */
+  async submitPaymentRequest(
+    workspaceId: string,
+    input: { planKey?: 'free' | 'pro' | 'enterprise'; invoiceId?: string; file: ProofFile },
+  ) {
+    return apiFetch<{ request: PaymentRequest }>('/billing/payment-requests', {
+      method: 'POST',
+      body: input,
       headers: workspaceHeaders(workspaceId),
     });
   },
 
-  async addPaymentMethod(workspaceId: string, card: CheckoutCard) {
-    return apiFetch<{ paymentMethods: PaymentMethodInfo[] }>('/billing/payment-methods', {
+  async cancelPaymentRequest(workspaceId: string, requestId: string) {
+    return apiFetch<{ request: PaymentRequest }>(`/billing/payment-requests/${requestId}/cancel`, {
       method: 'POST',
-      body: { card },
-      headers: workspaceHeaders(workspaceId),
-    });
-  },
-
-  async upgradePlan(workspaceId: string, planKey: 'free' | 'pro' | 'enterprise', card?: CheckoutCard) {
-    return apiFetch<{
-      subscription: BillingSubscription;
-      plan: PlanInfo;
-      invoice: BillingInvoice | null;
-      paymentMethods: PaymentMethodInfo[];
-    }>('/billing/upgrade', {
-      method: 'POST',
-      body: { planKey, card },
       headers: workspaceHeaders(workspaceId),
     });
   },

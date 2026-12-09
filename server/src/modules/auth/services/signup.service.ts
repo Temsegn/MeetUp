@@ -6,7 +6,6 @@ import { generateSecureToken } from '../security/token-generator';
 import { hashToken } from '../security/token-hasher';
 import { EMAIL_VERIFICATION_TOKEN_TTL_SECONDS, normalizeEmail } from '../auth.constants';
 import { emailService } from './email.service';
-import { createSessionService } from './session.service';
 import { verificationEmail } from '../templates/verification-email';
 import { welcomeEmail } from '../templates/welcome-email';
 import { DEFAULT_USER_SETTINGS, mergeSettings, RequestContext, UserRecord } from '../auth.types';
@@ -17,13 +16,13 @@ import { ensureWorkspaceForUser } from '../../workspace/org.bootstrap';
  *
  * Responsibilities: normalize + uniqueness check (with a race-safe unique
  * index backstop), secure hashing, email-verification token issuance,
- * welcome/verification emails, and a temporary session (clients should
- * sign out and prompt email verification before full app access).
+ * welcome/verification emails. No session is issued: the user must verify
+ * their email and then sign in (the same rule login enforces).
  */
 
 export interface SignupResult {
   user: UserRecord;
-  session: { id: string; refreshToken: string; rememberMe: boolean; expiresAt: Date };
+  verificationRequired: true;
 }
 
 const isDuplicateKeyError = (err: unknown): boolean => {
@@ -53,8 +52,6 @@ export function createSignupService(
   deps: AuthDeps = authRepository,
   bootstrapWorkspace: SignupWorkspaceBootstrap = defaultWorkspaceBootstrap,
 ) {
-  const sessions = createSessionService(deps);
-
   return {
     async signup(input: {
       name: string;
@@ -143,12 +140,7 @@ export function createSignupService(
         userAgent: input.ctx?.userAgent,
       });
 
-      const { session, refreshToken } = await sessions.createSession({
-        userId: user.id,
-        rememberMe: input.rememberMe,
-        ctx: input.ctx,
-      });
-
+      // No session until the email is verified — login enforces the same rule.
       deps.audit({
         action: 'SIGNUP',
         userId: user.id,
@@ -157,15 +149,7 @@ export function createSignupService(
         userAgent: input.ctx?.userAgent,
       });
 
-      return {
-        user,
-        session: {
-          id: session.id,
-          refreshToken,
-          rememberMe: session.rememberMe,
-          expiresAt: session.expiresAt,
-        },
-      };
+      return { user, verificationRequired: true as const };
     },
   };
 }

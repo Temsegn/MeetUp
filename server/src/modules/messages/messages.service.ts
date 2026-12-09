@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { assertPlanFeature } from '../billing/plan-limits';
 import { Conversation } from '../../database/models/Conversation.model';
 import {
   Message,
@@ -185,6 +186,7 @@ export const messagesService = {
     input: DmSendInput & { workspaceId: string; senderId: string },
   ): Promise<MessageDto> {
     await assertNotSelfConversation(input.conversationId, input.senderId);
+    await assertPlanFeature(input.workspaceId, 'messages');
 
     const text = (input.text ?? '').trim();
     const attachments = input.attachments ?? [];

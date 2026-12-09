@@ -1,4 +1,5 @@
 import { AppError, ConflictError } from '../../../shared/errors/AppError';
+import { assertAccountActive } from './session-check';
 import { env } from '../../../config/env';
 import { AuthDeps, authRepository } from '../auth.repository';
 import { createSessionService } from './session.service';
@@ -86,6 +87,16 @@ export function createGoogleAuthService(deps: AuthDeps = authRepository) {
         throw new AppError('Google account is missing email.', 'GOOGLE_EMAIL_REQUIRED', 400);
       }
 
+      // Never trust an unverified Google email: linking by email would let
+      // anyone who adds a victim's address to a Google account take it over.
+      if (profile.email_verified !== true) {
+        throw new AppError(
+          'Your Google account email is not verified. Verify it with Google, or sign in with your password.',
+          'GOOGLE_EMAIL_UNVERIFIED',
+          403,
+        );
+      }
+
       const email = normalizeEmail(profile.email);
       let user =
         (await deps.findUserByGoogleId(profile.sub)) ?? (await deps.findUserByEmail(email));
@@ -100,7 +111,7 @@ export function createGoogleAuthService(deps: AuthDeps = authRepository) {
         } = {};
         if (!user.googleId) patch.googleId = profile.sub;
         if (user.authProvider !== 'google' && !user.passwordHash) patch.authProvider = 'google';
-        if (!user.emailVerifiedAt && profile.email_verified) patch.emailVerifiedAt = new Date();
+        if (!user.emailVerifiedAt) patch.emailVerifiedAt = new Date();
         if (!user.name && profile.name) patch.name = profile.name;
         if (!user.avatarUrl && profile.picture) patch.avatarUrl = profile.picture;
         if (Object.keys(patch).length > 0) {
@@ -114,7 +125,7 @@ export function createGoogleAuthService(deps: AuthDeps = authRepository) {
             passwordHash: '',
             authProvider: 'google',
             googleId: profile.sub,
-            emailVerifiedAt: profile.email_verified ? new Date() : new Date(),
+            emailVerifiedAt: new Date(), // email_verified checked above
             avatarUrl: profile.picture || null,
           });
         } catch (err: unknown) {
@@ -127,6 +138,8 @@ export function createGoogleAuthService(deps: AuthDeps = authRepository) {
           throw err;
         }
       }
+
+      assertAccountActive(user);
 
       await ensureWorkspaceForUser(user);
 

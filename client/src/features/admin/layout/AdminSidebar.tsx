@@ -54,7 +54,9 @@ export function AdminSidebar({ collapsed, onToggle }: Props) {
         ) : null}
 
         {(collapsed || adminOpen) &&
-          ADMIN_NAV.map((item) => {
+          ADMIN_NAV.filter(
+            (item) => !('superAdminOnly' in item && item.superAdminOnly) || user?.platformRole === 'super_admin',
+          ).map((item) => {
             const Icon = item.icon;
             return (
               <NavLink

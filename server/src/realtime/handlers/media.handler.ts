@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { assertPlanLimit, planHasFeature } from '../../modules/billing/plan-limits';
 import { Types } from 'mongoose';
 import { Server, Socket } from 'socket.io';
 import {
@@ -55,6 +56,10 @@ import {
 } from '../../shared/validation/socket.schemas';
 import type { TransportDirection, ProducerAppData } from '../../media/media.types';
 import { participantManager } from '../../media/managers/participant-manager';
+import {
+  getActiveBrowserRecording,
+  clearBrowserRecordingForSocket,
+} from '../browser-recording';
 import { remoteControlService } from '../../modules/remote-control';
 import { whiteboardRoomService, onWhiteboardPeerLeft } from '../../modules/whiteboard';
 import {
@@ -155,6 +160,21 @@ export const registerMediaHandlers = (io: Server, socket: Socket) => {
         if (block) {
           return callback({ error: block.message, code: block.code });
         }
+
+        // Plan limits apply when this joiner would START the meeting (empty
+        // room); people joining a meeting already in progress are not cut off.
+        if (workspaceMeeting.workspaceId && mediaEngine.getRoomParticipantCount(roomId) === 0) {
+          try {
+            const wsId = String(workspaceMeeting.workspaceId);
+            await assertPlanLimit(wsId, 'concurrentMeetings', { excludeRoomId: roomId });
+            await assertPlanLimit(wsId, 'minutes');
+          } catch (err) {
+            if (isAppError(err)) {
+              return callback({ error: err.message, code: err.code, details: err.details });
+            }
+            throw err;
+          }
+        }
       }
 
       const creatorId = meeting?.createdBy ? String(meeting.createdBy) : null;
@@ -208,7 +228,12 @@ export const registerMediaHandlers = (io: Server, socket: Socket) => {
           mediaEngine.getPeersInRoom(roomId).some((p) => p.userId === creatorId),
       );
       const joinBeforeHost = Boolean(workspaceMeeting?.settings?.joinBeforeHost);
-      const waitingRoomEnabled = Boolean(workspaceMeeting?.settings?.waitingRoom);
+      const waitingRoomEnabled =
+        Boolean(workspaceMeeting?.settings?.waitingRoom) &&
+        (await planHasFeature(
+          workspaceMeeting?.workspaceId ? String(workspaceMeeting.workspaceId) : null,
+          'waitingRoom',
+        ));
       const meetingId = workspaceMeeting?._id ? String(workspaceMeeting._id) : '';
       const guestEmail = user.guestEmail || user.email || null;
 
@@ -1095,7 +1120,13 @@ export const registerMediaHandlers = (io: Server, socket: Socket) => {
       if (!participantId) return;
 
       const info = mediaEngine.getRecordingInfo(roomId);
-      callback({ recording: mediaEngine.isRecording(roomId), info });
+      const browser = getActiveBrowserRecording(roomId);
+      callback({
+        recording: mediaEngine.isRecording(roomId) || Boolean(browser),
+        info,
+        startedAt: browser?.startedAt ?? null,
+        startedByName: browser?.startedByName ?? null,
+      });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       callback({ error: msg });
@@ -1326,6 +1357,7 @@ export function _cleanupPeer(
 ): void {
   remoteControlService.onParticipantLeft(roomId, participantId);
   whiteboardRoomService.detachSocket(roomId, socket.id);
+  clearBrowserRecordingForSocket(io, roomId, socket.id);
   mediaEngine.removePeer(roomId, participantId);
   const user = socket.data.user as { name?: string } | undefined;
   onWhiteboardPeerLeft(

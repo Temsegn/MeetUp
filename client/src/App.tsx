@@ -43,6 +43,7 @@ const InvoiceDetailPage = lazyNamed(() => import('./features/workspace'), 'Invoi
 const ContactsPage = lazyNamed(() => import('./features/workspace'), 'ContactsPage');
 const InviteJoinPage = lazyNamed(() => import('./features/workspace'), 'InviteJoinPage');
 const AdminGuard = lazyNamed(() => import('./features/admin'), 'AdminGuard');
+const AdminPaymentRequestsPage = lazyNamed(() => import('./features/admin'), 'AdminPaymentRequestsPage');
 const AdminLayout = lazyNamed(() => import('./features/admin'), 'AdminLayout');
 const PlatformAdminOverviewPage = lazyNamed(() => import('./features/admin'), 'AdminOverviewPage');
 const AdminWorkspacesPage = lazyNamed(() => import('./features/admin'), 'AdminWorkspacesPage');
@@ -238,6 +239,7 @@ function App() {
                 <Route path="users/:id" element={<AdminUserDetailPage />} />
                 <Route path="subscriptions" element={<AdminSubscriptionsPage />} />
                 <Route path="billing" element={<AdminBillingPage />} />
+                <Route path="payments" element={<AdminPaymentRequestsPage />} />
                 <Route path="invoices" element={<AdminInvoicesPage />} />
                 <Route path="invoices/:id" element={<AdminInvoiceDetailPage />} />
                 <Route path="plans" element={<AdminPlansPage />} />

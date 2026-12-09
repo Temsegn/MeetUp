@@ -117,10 +117,11 @@ export function MeetingRoomHeader({
               Host
             </span>
           ) : null}
-          {isHost && recording ? (
+          {recording ? (
             <span
               className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#DC2626] sm:text-[11px]"
               aria-live="polite"
+              title={isHost ? 'You are recording this meeting' : 'This meeting is being recorded'}
             >
               <span className="relative flex size-2">
                 <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#EF4444] opacity-75" />

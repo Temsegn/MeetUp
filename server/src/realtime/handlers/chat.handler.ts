@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { clearRoomChatBlocks, isChatBlocked } from './moderation.handler';
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../infrastructure/logging/logger';
 import { metrics } from '../../infrastructure/metrics/metrics.service';
@@ -55,6 +56,11 @@ export const registerChatHandlers = (io: Server, socket: Socket) => {
       return callback?.({ error: 'Not in room', code: 'NOT_IN_ROOM' });
     }
 
+    // Host disabled chat for this participant (enforced here, not just in the UI)
+    if (isChatBlocked(roomId, user.userId)) {
+      return callback?.({ error: 'The host has disabled chat for you.', code: 'CHAT_DISABLED' });
+    }
+
     // Rate limiting
     if (isRateLimited(socket.id)) {
       return callback?.({ error: 'Too many messages — slow down', code: 'RATE_LIMITED' });
@@ -103,6 +109,7 @@ export const registerChatHandlers = (io: Server, socket: Socket) => {
 /** Called by RoomManager when a room is destroyed — prevents memory leak */
 export function clearRoomChat(roomId: string): void {
   chatHistory.delete(roomId);
+  clearRoomChatBlocks(roomId);
   logger.debug('Chat history cleared for closed room', { roomId });
 }
 

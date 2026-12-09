@@ -1,40 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  setAccessToken,
-  refreshSession,
-} from '../../../services/auth/auth.service';
+import { refreshSession } from '../../../services/auth/auth.service';
 import { useAuth } from '../../../contexts/AuthContext';
 
-const OAUTH_HANDOFF_KEY = 'samtal_oauth_access_token';
+/** Older builds stashed the token here — clear any leftover copy. */
+const LEGACY_OAUTH_HANDOFF_KEY = 'samtal_oauth_access_token';
 
 /**
- * Read the one-time access token from the URL (hash or query) and stash it
- * in sessionStorage so React Strict Mode remounts still find it after the
- * hash is cleared.
- */
-function consumeOAuthAccessToken(): string | null {
-  const hash = window.location.hash.replace(/^#/, '');
-  const fromHash = new URLSearchParams(hash).get('access_token');
-  const fromQuery = new URLSearchParams(window.location.search).get('access_token');
-  const fromStore = sessionStorage.getItem(OAUTH_HANDOFF_KEY);
-
-  const token = fromHash || fromQuery || fromStore;
-  if (!token) return null;
-
-  sessionStorage.setItem(OAUTH_HANDOFF_KEY, token);
-
-  // Strip token from the address bar once captured.
-  if (fromHash || fromQuery) {
-    window.history.replaceState(null, '', window.location.pathname);
-  }
-
-  return token;
-}
-
-/**
- * Completes Google OAuth after the API redirects here with
- * `#access_token=...` (refresh cookie already set HttpOnly).
+ * Completes Google OAuth. The API sets the HttpOnly refresh cookie and
+ * redirects here with NO token in the URL; we exchange the cookie for an
+ * in-memory access token via /auth/refresh.
  */
 export const OAuthCallbackPage: React.FC = () => {
   const { refreshUser } = useAuth();
@@ -46,27 +21,19 @@ export const OAuthCallbackPage: React.FC = () => {
 
     (async () => {
       try {
-        const token = consumeOAuthAccessToken();
-
-        if (token) {
-          setAccessToken(token);
-        } else {
-          // Hash already consumed on a previous Strict Mode pass, or lost —
-          // finish via the HttpOnly refresh cookie Google callback just set.
-          const ok = await refreshSession();
-          if (!ok) {
-            if (!cancelled) {
-              setError('Missing access token from Google sign-in.');
-            }
-            return;
-          }
+        sessionStorage.removeItem(LEGACY_OAUTH_HANDOFF_KEY);
+        if (window.location.hash || window.location.search) {
+          window.history.replaceState(null, '', window.location.pathname);
+        }
+        const ok = await refreshSession();
+        if (!ok) {
+          if (!cancelled) setError('Google sign-in could not be completed. Please try again.');
+          return;
         }
 
         await refreshUser();
-        sessionStorage.removeItem(OAUTH_HANDOFF_KEY);
         if (!cancelled) navigate('/app', { replace: true });
       } catch (err) {
-        sessionStorage.removeItem(OAUTH_HANDOFF_KEY);
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Google sign-in failed.');
         }

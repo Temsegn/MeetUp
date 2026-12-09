@@ -1,6 +1,7 @@
 import { Socket } from 'socket.io';
-import jwt from 'jsonwebtoken';
-import { env } from '../../config/env';
+import { tokenService } from '../../modules/auth/services/token.service';
+import { verifyGuestToken } from '../../modules/auth/security/guest-token';
+import { isAccountBlocked, isSessionActive } from '../../modules/auth/services/session-check';
 import { User } from '../../database/models/User.model';
 import { logger } from '../../infrastructure/logging/logger';
 import { metrics } from '../../infrastructure/metrics/metrics.service';
@@ -28,52 +29,50 @@ export async function socketAuthMiddleware(
 
     const token = raw.startsWith('Bearer ') ? raw.slice(7) : raw;
 
-    let decoded: jwt.JwtPayload & {
-      userId?: string;
-      guest?: boolean;
-      name?: string;
-      email?: string;
-      roomId?: string;
-      iatMs?: number;
-    };
-    try {
-      decoded = jwt.verify(token, env.JWT_SECRET) as typeof decoded;
-    } catch {
-      metrics.authFailures.inc();
-      return next(new Error('AUTH_INVALID: Invalid or expired token'));
-    }
-
-    if (!decoded.userId) {
-      metrics.authFailures.inc();
-      return next(new Error('AUTH_INVALID: Invalid token payload'));
-    }
-
-    // Guest tokens: name + invited email (no User document)
-    if (decoded.guest === true) {
-      const guestName = typeof decoded.name === 'string' && decoded.name.trim()
-        ? decoded.name.trim().slice(0, 80)
-        : 'Guest';
-      const guestEmail =
-        typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
+    // Guest tokens: separate audience/type, scoped to one room.
+    const guest = verifyGuestToken(token);
+    if (guest) {
+      const guestName = guest.name.trim() ? guest.name.trim().slice(0, 80) : 'Guest';
+      const guestEmail = guest.email.trim().toLowerCase();
       socket.data.user = {
-        userId: decoded.userId,
+        userId: guest.userId,
         name: guestName,
         email: guestEmail,
         avatarUrl: null,
         avatarColor: null,
         isGuest: true,
-        guestRoomId: typeof decoded.roomId === 'string' ? decoded.roomId : undefined,
+        guestRoomId: guest.roomId,
         guestEmail,
       };
       return next();
     }
 
-    const user = await User.findById(decoded.userId)
-      .select('name email passwordChangedAt avatarUrl avatarColor')
-      .lean();
+    // User access tokens: same issuer/audience/type checks as REST.
+    let decoded: { userId: string; sessionId: string; iatMs?: number };
+    try {
+      decoded = tokenService.verifyAccessToken(token);
+    } catch {
+      metrics.authFailures.inc();
+      return next(new Error('AUTH_INVALID: Invalid or expired token'));
+    }
+
+    const [user, sessionOk] = await Promise.all([
+      User.findById(decoded.userId)
+        .select('name email passwordChangedAt avatarUrl avatarColor accountStatus')
+        .lean(),
+      isSessionActive(decoded.sessionId),
+    ]);
     if (!user) {
       metrics.authFailures.inc();
       return next(new Error('AUTH_INVALID: User not found'));
+    }
+    if (isAccountBlocked(user)) {
+      metrics.authFailures.inc();
+      return next(new Error('ACCOUNT_SUSPENDED: This account is suspended'));
+    }
+    if (!sessionOk) {
+      metrics.authFailures.inc();
+      return next(new Error('AUTH_INVALID: Session ended — please sign in again'));
     }
 
     // Reject access tokens issued before the user's last password change.

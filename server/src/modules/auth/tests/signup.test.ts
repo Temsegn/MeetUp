@@ -7,7 +7,6 @@ import { describe, it } from 'node:test';
 import { ConflictError, ValidationError } from '../../../shared/errors/AppError';
 import { makeStubDeps, IP, UA } from './stub-deps';
 import { createSignupService } from '../services/signup.service';
-import { hashToken } from '../security/token-hasher';
 import { verifyPassword } from '../security/password-hasher';
 
 const ctx = { ip: IP, userAgent: UA };
@@ -55,24 +54,18 @@ describe('signup', () => {
     assert.ok(actions.includes('EMAIL_VERIFICATION_SENT'));
   });
 
-  it('auto-logs-in the new user with a refresh session honoring rememberMe', async () => {
+  it('does not create a session before the email is verified', async () => {
     const { deps, state } = makeStubDeps();
     const svc = createSignupService(deps, noWorkspace);
 
-    const { session } = await svc.signup({
+    const result = await svc.signup({
       name: 'Jane', email: 'jane@example.com', password: 'StrongPass123',
       rememberMe: true, ctx,
     });
 
-    assert.ok(session.refreshToken.length >= 32);
-    const stored = state.sessions.get(session.id);
-    assert.ok(stored);
-    assert.equal(stored.rememberMe, true);
-    // Remember-me lifetime ≈ 7 days from creation.
-    const expected = 7 * 24 * 3600 * 1000;
-    assert.ok(Math.abs(stored.expiresAt.getTime() - Date.now() - expected) < 5000);
-    // Only the hash is stored.
-    assert.equal(stored.tokenHash, hashToken(session.refreshToken));
+    assert.equal(result.verificationRequired, true);
+    assert.equal('session' in result, false);
+    assert.equal(state.sessions.size, 0);
   });
 
   it('rejects a duplicate email', async () => {

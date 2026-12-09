@@ -8,6 +8,10 @@ export async function syncPlatformAdminFromEnv(user: UserRecord): Promise<void> 
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
   if (!emails.includes(user.email.toLowerCase())) return;
+  // Only a verified owner of the address may be promoted — otherwise anyone
+  // could register an unclaimed admin email and become super_admin.
+  if (!user.emailVerifiedAt) return;
+  if (user.accountStatus === 'suspended' || user.accountStatus === 'banned') return;
   if (user.platformRole === 'super_admin') return;
   await User.updateOne({ _id: user.id }, { $set: { platformRole: 'super_admin' } });
   user.platformRole = 'super_admin';

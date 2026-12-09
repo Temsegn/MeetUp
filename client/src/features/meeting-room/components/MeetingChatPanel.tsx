@@ -13,6 +13,8 @@ type Props = {
   onSendOverride?: (text: string) => void;
   /** Banner when chatting as another participant. */
   actingAsName?: string | null;
+  /** `sheet` = full-width mobile bottom sheet (no card border). */
+  variant?: 'card' | 'sheet';
 };
 
 export function MeetingChatPanel({
@@ -24,13 +26,17 @@ export function MeetingChatPanel({
   onClose,
   onSendOverride,
   actingAsName,
+  variant = 'card',
 }: Props) {
   const { messages, sendMessage } = useChat(roomId, peerId, { userId, userName });
   const [draft, setDraft] = useState('');
-  const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
+  // Scroll only the message list — scrollIntoView also scrolls the page on
+  // mobile, which shoves the meeting layout around while chatting.
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = listRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [messages]);
 
   const onSubmit = (e: FormEvent) => {
@@ -44,8 +50,15 @@ export function MeetingChatPanel({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-[#E8ECF1] bg-white" data-meeting-chat>
-      <div className="flex items-center justify-between border-b border-[#F1F4F8] px-3 py-2.5">
+    <div
+      className={
+        variant === 'sheet'
+          ? 'flex h-full min-h-0 flex-col overflow-hidden bg-white'
+          : 'flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-[#E8ECF1] bg-white'
+      }
+      data-meeting-chat
+    >
+      <div className="flex shrink-0 items-center justify-between border-b border-[#F1F4F8] px-3 py-2.5">
         <div className="min-w-0">
           <h3 className="text-[13px] font-semibold text-[#151D2B]">Meeting chat</h3>
           {actingAsName ? (
@@ -54,11 +67,11 @@ export function MeetingChatPanel({
             </p>
           ) : null}
         </div>
-        <button type="button" onClick={onClose} className="rounded-lg p-2 text-[#64748B] hover:bg-[#F8FAFC]" aria-label="Close">
+        <button type="button" onClick={onClose} className="flex size-10 items-center justify-center rounded-lg text-[#64748B] hover:bg-[#F8FAFC] sm:size-8" aria-label="Close chat">
           <X className="size-4" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3">
+      <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-3">
         {messages.length === 0 ? (
           <p className="text-[12px] text-[#8A94A6]">No messages yet. Say hello to the room.</p>
         ) : (
@@ -71,7 +84,7 @@ export function MeetingChatPanel({
                 <div
                   data-meeting-chat-message
                   data-chat-mine={mine ? '1' : '0'}
-                  className={`max-w-[85%] rounded-2xl px-3 py-2 text-[12px] ${
+                  className={`max-w-[85%] break-words rounded-2xl px-3 py-2 text-[14px] sm:text-[12px] ${
                     mine ? 'rounded-br-md bg-[#E8F1FF] text-[#151D2B]' : 'rounded-bl-md bg-[#F1F5F9] text-[#151D2B]'
                   }`}
                 >
@@ -84,14 +97,15 @@ export function MeetingChatPanel({
             );
           })
         )}
-        <div ref={endRef} />
       </div>
       {chatDisabled ? (
         <p className="border-t border-[#F1F4F8] px-3 py-2 text-[11px] text-[#B45309]">Chat has been disabled by the host.</p>
       ) : (
-        <form onSubmit={onSubmit} className="flex items-center gap-2 border-t border-[#F1F4F8] p-3">
+        <form onSubmit={onSubmit} className="flex shrink-0 items-center gap-2 border-t border-[#F1F4F8] p-3">
           <input
             value={draft}
+            enterKeyHint="send"
+            autoComplete="off"
             onChange={(e) => setDraft(e.target.value)}
             placeholder={actingAsName ? `Message as ${actingAsName}…` : 'Type a message…'}
             className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#E1E7EE] bg-white px-3 py-2 text-[16px] text-[#151D2B] outline-none placeholder:text-[#94A3B8] focus:border-[#016BE6] sm:min-h-0 sm:text-[13px]"

@@ -2,6 +2,7 @@ import { NextFunction, Response } from 'express';
 import { tokenService } from '../services/token.service';
 import { authRepository } from '../auth.repository';
 import { AuthRequest } from '../auth.types';
+import { isAccountBlocked, isSessionActive } from '../services/session-check';
 
 /**
  * Required-auth middleware.
@@ -34,9 +35,36 @@ export const authenticate = async (
     return;
   }
 
-  const user = await authRepository.findUserById(payload.userId);
+  let user;
+  let sessionOk: boolean;
+  try {
+    [user, sessionOk] = await Promise.all([
+      authRepository.findUserById(payload.userId),
+      isSessionActive(payload.sessionId),
+    ]);
+  } catch (err) {
+    next(err);
+    return;
+  }
   if (!user) {
     res.status(401).json({ error: 'Account not found.', code: 'USER_NOT_FOUND' });
+    return;
+  }
+
+  if (isAccountBlocked(user)) {
+    res.status(403).json({
+      error:
+        user.accountStatus === 'banned'
+          ? 'This account has been banned.'
+          : 'This account has been suspended. Contact support for help.',
+      code: 'ACCOUNT_SUSPENDED',
+    });
+    return;
+  }
+
+  // Logged out / revoked sessions stop working right away (not after 15 min).
+  if (!sessionOk) {
+    res.status(401).json({ error: 'Session ended. Please sign in again.', code: 'SESSION_REVOKED' });
     return;
   }
 

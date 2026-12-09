@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, CreditCard } from 'lucide-react';
 import { adminApi } from '../api/admin.service';
+import { useAuth } from '../../../contexts/AuthContext';
 import { money } from '../../workspace/components/InvoiceDocument';
 import {
   AdminKpiCard,
@@ -51,6 +52,17 @@ export function AdminBillingPage() {
   const [dueInvoices, setDueInvoices] = useState<DueInvoice[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const isSuperAdmin = user?.platformRole === 'super_admin';
+  const [pendingPayments, setPendingPayments] = useState(0);
+
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    adminApi
+      .listPaymentRequests({ status: 'pending', limit: 1 })
+      .then((d) => setPendingPayments(d.pendingCount))
+      .catch(() => setPendingPayments(0));
+  }, [isSuperAdmin]);
 
   useEffect(() => {
     Promise.all([
@@ -142,6 +154,17 @@ export function AdminBillingPage() {
           </>
         }
       />
+      {pendingPayments > 0 ? (
+        <Link
+          to="/admin/payments"
+          className="mb-4 flex items-center justify-between gap-3 rounded-[14px] border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-[12px] font-semibold text-[#92400E] hover:bg-[#FEF3C7]"
+        >
+          <span>
+            {pendingPayments} payment {pendingPayments === 1 ? 'receipt is' : 'receipts are'} waiting for verification
+          </span>
+          <ArrowRight className="size-4" />
+        </Link>
+      ) : null}
 
       {error ? (
         <div className="mb-4">

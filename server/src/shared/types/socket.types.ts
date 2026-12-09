@@ -310,16 +310,19 @@ export interface ReplaceTrackPayload   { roomId: string; producerId: string; }
 
 export interface RecordingStartedPayload {
   roomId: string;
-  recordingId: string;
+  /** Absent for browser-side recordings relayed by the host. */
+  recordingId?: string;
   startedBy: string;
+  startedByName?: string;
   startedAt: string;
 }
 
 export interface RecordingStoppedPayload {
   roomId: string;
-  recordingId: string;
-  outputDir: string;
-  files: string[];
+  /** Server-side (mediasoup) recordings only. */
+  recordingId?: string;
+  outputDir?: string;
+  files?: string[];
 }
 
 export interface RecordingTrackAddedPayload {

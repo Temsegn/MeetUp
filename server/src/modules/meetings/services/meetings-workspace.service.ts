@@ -1,4 +1,6 @@
 import { containsRegex } from '../../../shared/utils/search-regex';
+import { mediaEngine } from '../../../media/media-engine';
+import { assertPlanFeature, assertPlanLimit, planHasFeature } from '../../billing/plan-limits';
 import { Types } from 'mongoose';
 import { Meeting, IMeeting } from '../../../database/models/Meeting.model';
 import {
@@ -809,9 +811,17 @@ export async function createWorkspaceMeeting(opts: CreateMeetingOptions) {
     joinBeforeHost: wsSettings?.joinBeforeHost ?? false,
     muteOnEntry: wsSettings?.muteOnEntry ?? false,
   };
+  // Plan features: an explicit request for a feature the plan lacks is an
+  // error; an inherited workspace default is silently switched off.
+  if (opts.settings?.waitingRoom === true) await assertPlanFeature(opts.workspaceId, 'waitingRoom');
+  if (opts.settings?.autoRecord === true) await assertPlanFeature(opts.workspaceId, 'autoRecord');
+  const [planWaitingRoom, planAutoRecord] = await Promise.all([
+    planHasFeature(opts.workspaceId, 'waitingRoom'),
+    planHasFeature(opts.workspaceId, 'autoRecord'),
+  ]);
   const settings = {
-    waitingRoom: opts.settings?.waitingRoom ?? inherited.waitingRoom,
-    autoRecord: opts.settings?.autoRecord ?? inherited.autoRecord,
+    waitingRoom: (opts.settings?.waitingRoom ?? inherited.waitingRoom) && planWaitingRoom,
+    autoRecord: (opts.settings?.autoRecord ?? inherited.autoRecord) && planAutoRecord,
     joinBeforeHost: opts.settings?.joinBeforeHost ?? inherited.joinBeforeHost,
     muteOnEntry: opts.settings?.muteOnEntry ?? inherited.muteOnEntry,
   };
@@ -1039,6 +1049,12 @@ export async function patchMeeting(
   if (patch.description !== undefined) {
     m.description = String(patch.description).trim().slice(0, 4000);
   }
+  if (patch.settings?.waitingRoom === true && m.workspaceId) {
+    await assertPlanFeature(String(m.workspaceId), 'waitingRoom');
+  }
+  if (patch.settings?.autoRecord === true && m.workspaceId) {
+    await assertPlanFeature(String(m.workspaceId), 'autoRecord');
+  }
   if (patch.settings?.waitingRoom !== undefined) m.settings.waitingRoom = patch.settings.waitingRoom;
   if (patch.settings?.autoRecord !== undefined) m.settings.autoRecord = patch.settings.autoRecord;
   if (patch.settings?.joinBeforeHost !== undefined) {
@@ -1095,6 +1111,10 @@ export async function joinMeeting(
     joinerUserId: userId,
     workspaceRole,
   });
+  if (m.workspaceId && mediaEngine.getRoomParticipantCount(m.roomId) === 0) {
+    await assertPlanLimit(String(m.workspaceId), 'concurrentMeetings', { excludeRoomId: m.roomId });
+    await assertPlanLimit(String(m.workspaceId), 'minutes');
+  }
   if (m.workspaceId) {
     await registerSelfForMeeting({
       meetingId: String(m._id),

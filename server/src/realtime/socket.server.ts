@@ -14,9 +14,11 @@ import { startMeetingReminderJob } from '../modules/meetings/meeting-reminder.jo
 import { startMeetingInviteDeliveryJob } from '../modules/meetings/meeting-invite-delivery.job';
 import { beginSoftDisconnect } from './begin-soft-disconnect';
 import { removeWaitingBySocket } from './waiting-room';
+import { bindForceRemoveIo } from './force-remove';
 
 export const setupSocketServer = (io: SocketIOServer): void => {
   bindRemoteControlIo(io);
+  bindForceRemoveIo(io);
   bindMessagesIo(io);
   startMeetingDurationJob(io);
   startMeetingReminderJob();

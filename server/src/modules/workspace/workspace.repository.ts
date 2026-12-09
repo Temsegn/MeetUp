@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { assertPlanLimit } from '../billing/plan-limits';
 import { Workspace } from '../../database/models/Workspace.model';
 import { WorkspaceMember } from '../../database/models/WorkspaceMember.model';
 import { WorkspaceInvite } from '../../database/models/WorkspaceInvite.model';
@@ -404,6 +405,16 @@ export const workspaceRepository = {
   async acceptInvite(inviteId: string, userId: string): Promise<void> {
     const invite = await WorkspaceInvite.findById(inviteId);
     if (!invite || invite.revokedAt) return;
+    // Plan seat limit: the joining user must fit among ACTIVE members (the
+    // invite itself already held a seat while pending).
+    const alreadyActive = await WorkspaceMember.exists({
+      workspaceId: invite.workspaceId,
+      userId: new Types.ObjectId(userId),
+      status: 'active',
+    });
+    if (!alreadyActive) {
+      await assertPlanLimit(String(invite.workspaceId), 'members', { countPendingInvites: false });
+    }
     invite.acceptedAt = new Date();
     await invite.save();
     await WorkspaceMember.findOneAndUpdate(

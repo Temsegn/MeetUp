@@ -13,6 +13,10 @@ export const SignInPage: React.FC = () => {
   const [params] = useSearchParams();
   const location = useLocation();
   const oauthError = params.get('error');
+  const stateError =
+    location.state && typeof location.state === 'object' && 'error' in location.state
+      ? String((location.state as { error?: string }).error ?? '')
+      : '';
   const stateMessage =
     location.state && typeof location.state === 'object' && 'message' in location.state
       ? String((location.state as { message?: string }).message ?? '')
@@ -37,7 +41,11 @@ export const SignInPage: React.FC = () => {
       ? 'Google sign-in is not configured on the server yet.'
       : oauthError === 'google_denied' || oauthError === 'google_failed'
         ? 'Google sign-in was cancelled or failed. Try again.'
-        : '';
+        : oauthError === 'google_email_unverified'
+          ? 'Your Google account email is not verified. Verify it with Google, or sign in with your password.'
+          : oauthError === 'account_suspended'
+            ? 'Your account has been suspended. Contact support for help.'
+            : '';
 
   return (
     <AuthShell>
@@ -46,7 +54,7 @@ export const SignInPage: React.FC = () => {
         <SignInPanel
           values={values}
           fieldErrors={fieldErrors}
-          error={error || oauthMessage}
+          error={error || stateError || oauthMessage}
           infoMessage={stateMessage}
           loading={loading}
           showPassword={showPassword}

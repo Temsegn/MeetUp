@@ -22,6 +22,8 @@ import { resolveDurationSeconds } from './recordings.duration';
 import { createMediaToken, verifyMediaToken } from './media-token';
 import { createUploadSessionRouter } from './upload-sessions';
 import { logger } from '../../infrastructure/logging/logger';
+import { Meeting } from '../../database/models/Meeting.model';
+import { buildMeetingVisibilityFilter } from '../meetings/services/meeting-join-authz.service';
 
 type UserLite = { id: string; name: string; avatarUrl?: string | null; avatarColor?: string | null };
 
@@ -135,14 +137,55 @@ const legacyController = createRecordingsController();
 router.use(createUploadSessionRouter());
 
 // ── List recordings (workspace-scoped) ──────────────────────────────────────
+// ── Visibility ───────────────────────────────────────────────────────────────
+// Recordings follow meeting visibility: staff see all; other members only see
+// recordings of meetings they can see, ones they uploaded, or ones they are in.
+async function recordingVisibilityFilter(req: AuthRequest): Promise<Record<string, unknown>> {
+  const workspaceId = req.workspaceId!;
+  const userId = req.user!.id;
+  const meetingFilter = await buildMeetingVisibilityFilter({
+    workspaceId,
+    userId,
+    email: req.user!.email,
+    role: req.workspaceRole,
+  });
+  const base = { workspaceId: new Types.ObjectId(workspaceId) };
+  // Staff / owner filter is exactly { workspaceId } — no extra restriction.
+  if (!('$or' in meetingFilter)) return base;
+  const meetings = await Meeting.find(meetingFilter).select('_id roomId').lean();
+  return {
+    ...base,
+    $or: [
+      { meetingId: { $in: meetings.map((m) => m._id) } },
+      { roomId: { $in: meetings.map((m) => m.roomId) } },
+      { sharedBy: new Types.ObjectId(userId) },
+      { 'participants.userId': userId },
+    ],
+  };
+}
+
+async function findVisibleRecording(req: AuthRequest, select?: string) {
+  const id = String(req.params['id'] ?? '');
+  if (!Types.ObjectId.isValid(id)) throw new NotFoundError('Recording');
+  const filter = { _id: new Types.ObjectId(id), ...(await recordingVisibilityFilter(req)) };
+  const q = Recording.findOne(filter);
+  if (select) q.select(select);
+  const rec = await q.lean();
+  if (!rec) throw new NotFoundError('Recording');
+  return rec;
+}
+
 router.get('/', requireWorkspace('member'), async (req: AuthRequest, res) => {
   const q = req.query as Record<string, string>;
   const page = parseInt(q.page ?? '1');
   const limit = Math.min(parseInt(q.limit ?? '20'), 100);
   const skip = (page - 1) * limit;
 
-  const filter: Record<string, unknown> = { workspaceId: new Types.ObjectId(req.workspaceId!) };
-  if (q.meetingId) filter.meetingId = new Types.ObjectId(q.meetingId);
+  const filter: Record<string, unknown> = await recordingVisibilityFilter(req);
+  if (q.meetingId) {
+    if (!Types.ObjectId.isValid(q.meetingId)) throw new NotFoundError('Meeting');
+    filter.meetingId = new Types.ObjectId(q.meetingId);
+  }
 
   const [rows, total] = await Promise.all([
     Recording.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
@@ -188,14 +231,14 @@ function pctChange(current: number, previous: number): number {
 
 // ── Recording stats (workspace-scoped) ───────────────────────────────────────
 router.get('/stats', requireWorkspace('member'), async (req: AuthRequest, res) => {
-  const workspaceId = new Types.ObjectId(req.workspaceId!);
+  const visible = await recordingVisibilityFilter(req);
   const now = new Date();
   const currentFrom = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
   const previousFrom = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
 
   const [allAgg, currentAgg, previousAgg] = await Promise.all([
     Recording.aggregate([
-      { $match: { workspaceId, status: { $ne: 'failed' } } },
+      { $match: { ...visible, status: { $ne: 'failed' } } },
       {
         $group: {
           _id: null,
@@ -207,7 +250,7 @@ router.get('/stats', requireWorkspace('member'), async (req: AuthRequest, res) =
       },
     ]),
     Recording.aggregate([
-      { $match: { workspaceId, status: { $ne: 'failed' }, createdAt: { $gte: currentFrom } } },
+      { $match: { ...visible, status: { $ne: 'failed' }, createdAt: { $gte: currentFrom } } },
       {
         $group: {
           _id: null,
@@ -221,7 +264,7 @@ router.get('/stats', requireWorkspace('member'), async (req: AuthRequest, res) =
     Recording.aggregate([
       {
         $match: {
-          workspaceId,
+          ...visible,
           status: { $ne: 'failed' },
           createdAt: { $gte: previousFrom, $lt: currentFrom },
         },
@@ -258,9 +301,7 @@ router.get('/stats', requireWorkspace('member'), async (req: AuthRequest, res) =
 
 // ── Get single recording ─────────────────────────────────────────────────────
 router.get('/:id', requireWorkspace('member'), async (req: AuthRequest, res) => {
-  const rec = await Recording.findById(String(req.params['id'] ?? '')).lean();
-  if (!rec) throw new NotFoundError('Recording');
-  if (String(rec.workspaceId) !== req.workspaceId) throw new ForbiddenError();
+  const rec = await findVisibleRecording(req);
   res.json({
     id: String(rec._id),
     recordingId: rec.recordingId,
@@ -287,9 +328,7 @@ router.get('/:id', requireWorkspace('member'), async (req: AuthRequest, res) => 
 
 /** GET /:id/media-token — signed, read-only URL credential for this recording. */
 router.get('/:id/media-token', requireWorkspace('member'), async (req: AuthRequest, res) => {
-  const rec = await Recording.findById(String(req.params['id'] ?? '')).select('workspaceId').lean();
-  if (!rec) throw new NotFoundError('Recording');
-  if (String(rec.workspaceId) !== req.workspaceId) throw new ForbiddenError();
+  const rec = await findVisibleRecording(req, 'workspaceId');
   res.setHeader('Cache-Control', 'no-store');
   res.json(
     createMediaToken({
@@ -321,7 +360,11 @@ function mediaAuth(
 }
 
 router.get('/:id/stream', mediaAuth, async (req: AuthRequest, res) => {
-  const rec = await Recording.findById(String(req.params['id'] ?? '')).lean();
+  // Media-token requests were authorised when the token was minted (with the
+  // visibility check). Bearer requests are checked against visibility now.
+  const rec = req.query.mt
+    ? await Recording.findById(String(req.params['id'] ?? '')).lean()
+    : await findVisibleRecording(req);
   if (!rec) throw new NotFoundError('Recording');
   if (String(rec.workspaceId) !== req.workspaceId) throw new ForbiddenError();
 
@@ -459,7 +502,11 @@ function sendViaAccel(res: import('express').Response, absPath: string): boolean
 // If the file doesn't exist yet (legacy recording or extraction still pending)
 // we return 204 No Content so the player gracefully falls back to a black frame.
 router.get('/:id/poster', mediaAuth, async (req: AuthRequest, res) => {
-  const rec = await Recording.findById(String(req.params['id'] ?? '')).lean();
+  // Media-token requests were authorised when the token was minted (with the
+  // visibility check). Bearer requests are checked against visibility now.
+  const rec = req.query.mt
+    ? await Recording.findById(String(req.params['id'] ?? '')).lean()
+    : await findVisibleRecording(req);
   if (!rec) throw new NotFoundError('Recording');
   if (String(rec.workspaceId) !== req.workspaceId) throw new ForbiddenError();
 
@@ -513,9 +560,7 @@ router.get('/:id/poster', mediaAuth, async (req: AuthRequest, res) => {
 
 // ── Update recording (rename) ────────────────────────────────────────────────
 router.patch('/:id', requireWorkspace('member'), async (req: AuthRequest, res) => {
-  const rec = await Recording.findById(String(req.params['id'] ?? '')).lean();
-  if (!rec) throw new NotFoundError('Recording');
-  if (String(rec.workspaceId) !== req.workspaceId) throw new ForbiddenError();
+  const rec = await findVisibleRecording(req);
 
   const isOwner = rec.sharedBy && String(rec.sharedBy) === req.user!.id;
   const isAdminPlus = hasMinRole(req.workspaceRole!, 'admin');
@@ -557,9 +602,7 @@ router.patch('/:id', requireWorkspace('member'), async (req: AuthRequest, res) =
 
 // ── Delete recording ─────────────────────────────────────────────────────────
 router.delete('/:id', requireWorkspace('member'), async (req: AuthRequest, res) => {
-  const rec = await Recording.findById(String(req.params['id'] ?? '')).lean();
-  if (!rec) throw new NotFoundError('Recording');
-  if (String(rec.workspaceId) !== req.workspaceId) throw new ForbiddenError();
+  const rec = await findVisibleRecording(req);
 
   // Any active workspace member may delete; prefer uploader / admin when available
   const isOwner = rec.sharedBy && String(rec.sharedBy) === req.user!.id;

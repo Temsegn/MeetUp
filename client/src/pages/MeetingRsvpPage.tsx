@@ -30,6 +30,7 @@ type RsvpData = {
     type: string | null;
     status: string;
     roomId: string;
+    joinUrl?: string;
     googleCalendarUrl: string | null;
   };
   response: RsvpResponse | null;
@@ -213,8 +214,11 @@ export function MeetingRsvpPage() {
   const showMeetingTz = Boolean(
     m?.timezone && start && fmtTime(start, m.timezone, true) !== fmtTime(start, undefined, true),
   );
-  const joinPath = data ? `/join/${encodeURIComponent(data.meeting.roomId)}?email=${encodeURIComponent(data.email)}` : '';
-  const joinUrl = `${window.location.origin}${joinPath}`;
+  // The server returns the invitee's personal join link (with `?invite=`).
+  const joinUrl = data
+    ? data.meeting.joinUrl || `${window.location.origin}/join/${encodeURIComponent(data.meeting.roomId)}`
+    : '';
+  const joinPath = joinUrl ? joinUrl.replace(/^https?:\/\/[^/]+/, '') : '';
   const status = data?.response ? STATUS[data.response] : null;
 
   return (

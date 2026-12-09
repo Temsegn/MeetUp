@@ -21,7 +21,11 @@ function container(): HTMLElement {
   return el;
 }
 
-export function showToast(message: string, tone: Tone = 'error'): void {
+export function showToast(
+  message: string,
+  tone: Tone = 'error',
+  action?: { label: string; href: string },
+): void {
   if (typeof document === 'undefined') return;
   const toast = document.createElement('div');
   toast.setAttribute('role', tone === 'error' ? 'alert' : 'status');
@@ -30,6 +34,14 @@ export function showToast(message: string, tone: Tone = 'error'): void {
     tone === 'error' ? 'bg-[#B91C1C] text-white' : 'bg-[#151D2B] text-white',
   ].join(' ');
   toast.textContent = message;
+  if (action) {
+    const link = document.createElement('a');
+    link.href = action.href;
+    link.textContent = action.label;
+    link.className = 'ml-2 font-semibold underline underline-offset-2';
+    link.addEventListener('click', (e) => e.stopPropagation());
+    toast.appendChild(link);
+  }
   const remove = () => {
     toast.style.opacity = '0';
     window.setTimeout(() => toast.remove(), 300);

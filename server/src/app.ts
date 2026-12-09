@@ -28,6 +28,35 @@ import { errorHandler } from './shared/middleware/error-handler';
 import { workerManager } from './media/managers/worker-manager';
 import { mediaEngine } from './media/media-engine';
 import { isMongoConnected } from './database/db';
+import { authenticate } from './modules/auth/middleware/authenticate.middleware';
+import { requirePlatformAdmin } from './modules/admin/admin.middleware';
+import { tokenService } from './modules/auth/services/token.service';
+import { authRepository } from './modules/auth/auth.repository';
+import type { AuthRequest } from './modules/auth/auth.types';
+
+/** Direct socket peer is this host (container healthcheck, local scrapers). */
+function isLoopback(req: Request): boolean {
+  const addr = req.socket.remoteAddress ?? '';
+  const direct = addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+  // A proxied request (nginx) is never treated as loopback.
+  return direct && !req.headers['x-forwarded-for'];
+}
+
+async function isPlatformAdminRequest(req: Request): Promise<boolean> {
+  const header = req.headers.authorization;
+  if (!header?.startsWith('Bearer ')) return false;
+  try {
+    const payload = tokenService.verifyAccessToken(header.slice(7).trim());
+    const user = await authRepository.findUserById(payload.userId);
+    return Boolean(
+      user &&
+        user.accountStatus === 'active' &&
+        (user.platformRole === 'admin' || user.platformRole === 'super_admin'),
+    );
+  } catch {
+    return false;
+  }
+}
 
 export const createApp = (): Express => {
   const app = express();
@@ -124,8 +153,8 @@ export const createApp = (): Express => {
     res.status(200).json({ status: 'alive', timestamp: new Date().toISOString() });
   });
 
-  /** Readiness — checks MongoDB + mediasoup workers */
-  app.get('/health/ready', (_req, res) => {
+  /** Readiness — checks MongoDB + mediasoup workers. Details only for operators. */
+  app.get('/health/ready', async (req: AuthRequest, res) => {
     const mongoOk = isMongoConnected();
     const workersOk = workerManager.hasHealthyWorkers();
     const workerInfo = workerManager.getHealthStatus();
@@ -138,6 +167,12 @@ export const createApp = (): Express => {
       announcedIp !== '::1';
     const turnConfigured = Boolean(process.env.TURN_URL?.trim());
     const ready = mongoOk && workersOk && announcedOk;
+
+    // Public callers only learn up/down — never IPs, ports, TURN or worker info.
+    if (!(isLoopback(req) || (await isPlatformAdminRequest(req)))) {
+      res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not_ready' });
+      return;
+    }
 
     res.status(ready ? 200 : 503).json({
       status: ready ? 'ready' : 'not_ready',
@@ -160,7 +195,17 @@ export const createApp = (): Express => {
   });
 
   /** Prometheus metrics scrape endpoint */
-  app.get('/metrics', (_req, res) => {
+  app.get('/metrics', (req, res) => {
+    // Scrapers authenticate with METRICS_TOKEN; without one, loopback only.
+    const expected = env.METRICS_TOKEN?.trim();
+    const auth = req.headers.authorization ?? '';
+    const allowed = expected
+      ? auth === `Bearer ${expected}`
+      : isLoopback(req);
+    if (!allowed) {
+      res.status(404).json({ error: 'Not found', code: 'NOT_FOUND' });
+      return;
+    }
     res.set('Content-Type', 'text/plain; version=0.0.4');
     res.send(metrics.toPrometheusText());
   });
@@ -173,7 +218,7 @@ export const createApp = (): Express => {
    * worker PID, and room age.
    * Useful for capacity planning and load monitoring.
    */
-  app.get('/media/stats', async (_req, res) => {
+  app.get('/media/stats', authenticate, requirePlatformAdmin, async (_req, res) => {
     try {
       const [roomStats, workerStats] = await Promise.all([
         Promise.resolve(mediaEngine.getRoomStats()),
@@ -208,9 +253,9 @@ export const createApp = (): Express => {
    * GET /media/diagnostics/:roomId/:participantId
    * Returns full media state for a single peer:
    *   transport ICE/DTLS state + bitrate, all producers, all consumers with layers.
-   * Intended for operator debugging — not exposed publicly in production.
+   * Operator debugging — platform admins only (also blocked at nginx).
    */
-  app.get('/media/diagnostics/:roomId/:participantId', async (req: Request, res: Response) => {
+  app.get('/media/diagnostics/:roomId/:participantId', authenticate, requirePlatformAdmin, async (req: Request, res: Response) => {
     const roomId = String(req.params['roomId'] ?? '');
     const participantId = String(req.params['participantId'] ?? '');
     try {

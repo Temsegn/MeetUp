@@ -39,10 +39,12 @@ describe('meeting calendar helpers', () => {
     assert.equal(ensureCalendarUid('abc123', 'keep-me@meet.samtal.cc'), 'keep-me@meet.samtal.cc');
   });
 
-  it('builds join URLs with invitee email', () => {
-    const url = meetingJoinUrl('room-1', 'guest@example.com');
+  it('builds join URLs with a personal invite token (never the raw email)', () => {
+    const url = meetingJoinUrl('room-1', 'tok.sig');
     assert.ok(url.includes('/join/room-1'));
-    assert.ok(url.includes('email=guest%40example.com'));
+    assert.ok(url.includes('invite=tok.sig'));
+    assert.ok(!url.includes('email='));
+    assert.ok(!meetingJoinUrl('room-1').includes('?'));
   });
 
   it('generates a valid REQUEST .ics with METHOD, UID, DTSTART/DTEND, join URL', () => {

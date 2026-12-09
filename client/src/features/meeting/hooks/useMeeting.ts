@@ -98,6 +98,8 @@ export const useMeeting = (
   const [peers,         setPeers]         = useState<PeerInfo[]>([]);
   const [remoteStreams, setRemoteStreams]  = useState<Map<string, PeerStreams>>(new Map());
   const [isRecording,   setIsRecording]   = useState(false);
+  /** When the room's recording began (ms epoch) — drives the REC timer for everyone. */
+  const [recordingStartedAt, setRecordingStartedAt] = useState<number | null>(null);
   const [socket,        setSocket]        = useState<Socket | null>(null);
   const [connectionState, setConnectionState] = useState<MeetingConnectionState>('idle');
   const [recoveryOutcome, setRecoveryOutcome] = useState<RecoveryOutcome | null>(null);
@@ -190,6 +192,7 @@ export const useMeeting = (
     setRemoteStreams(new Map());
     setParticipantId('');
     setIsRecording(false);
+    setRecordingStartedAt(null);
     setConnectionState('failed');
     setRecoveryOutcome((o) => o ?? 'network_failed');
     setRejoinBusy(false);
@@ -255,6 +258,7 @@ export const useMeeting = (
     setRemoteStreams(new Map());
     setParticipantId('');
     setIsRecording(false);
+    setRecordingStartedAt(null);
     setConnectionState('idle');
     setRecoveryOutcome(null);
     setRejoinBusy(false);
@@ -318,6 +322,7 @@ export const useMeeting = (
         setPeers,
         setRemoteStreams,
         setIsRecording,
+        setRecordingStartedAt,
         async () => {
           await recoverAfterSignalRef.current();
         },
@@ -341,7 +346,11 @@ export const useMeeting = (
       setLiveMeetingPresence(true);
 
       sock.emit('get-recording-status', { roomId }, (res: any) => {
-        if (res && !res.error) setIsRecording(!!res.recording);
+        if (res && !res.error) {
+          setIsRecording(!!res.recording);
+          const started = res.recording && res.startedAt ? Date.parse(res.startedAt) : NaN;
+          setRecordingStartedAt(res.recording ? (Number.isFinite(started) ? started : Date.now()) : null);
+        }
       });
 
       // Pull remote peers/producers in the background — must not block local publish.
@@ -809,6 +818,7 @@ export const useMeeting = (
       return;
     }
     setIsRecording(true);
+    setRecordingStartedAt(Date.now());
     addToast?.('Recording started');
   }, [addToast]);
 
@@ -822,6 +832,7 @@ export const useMeeting = (
       return;
     }
     setIsRecording(false);
+    setRecordingStartedAt(null);
     addToast?.('Recording stopped — files saved on server');
   }, [addToast]);
   return {
@@ -844,6 +855,7 @@ export const useMeeting = (
     remoteStreams,
     creatorId,
     isRecording,
+    recordingStartedAt,
     startRecording,
     stopRecording,
     socket,
@@ -859,6 +871,7 @@ function _attachMediaListeners(
   setPeers: React.Dispatch<React.SetStateAction<PeerInfo[]>>,
   setRemoteStreams: React.Dispatch<React.SetStateAction<Map<string, PeerStreams>>>,
   setIsRecording: React.Dispatch<React.SetStateAction<boolean>>,
+  setRecordingStartedAt: React.Dispatch<React.SetStateAction<number | null>>,
   recoverMedia: () => Promise<void>,
 ) {
   // Avoid duplicate handlers if join is retried
@@ -1168,14 +1181,23 @@ function _attachMediaListeners(
     },
   );
 
-  socket.on('recording-started', () => {
-    setIsRecording(true);
-    addToast?.('Meeting recording started');
-  });
+  socket.on(
+    'recording-started',
+    (payload?: { startedAt?: string; startedByName?: string }) => {
+      const started = payload?.startedAt ? Date.parse(payload.startedAt) : NaN;
+      setIsRecording(true);
+      setRecordingStartedAt(Number.isFinite(started) ? started : Date.now());
+      const by = payload?.startedByName?.trim();
+      addToast?.(
+        by ? `${by} started recording this meeting` : 'This meeting is being recorded',
+      );
+    },
+  );
 
   socket.on('recording-stopped', () => {
     setIsRecording(false);
-    addToast?.('Meeting recording stopped');
+    setRecordingStartedAt(null);
+    addToast?.('Recording stopped');
   });
 }
 

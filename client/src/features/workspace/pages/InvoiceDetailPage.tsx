@@ -4,11 +4,11 @@ import { useAuth } from '../../../contexts/AuthContext';
 import {
   workspaceService,
   type BillingInvoice,
-  type CheckoutCard,
-  type PaymentMethodInfo,
+  type PaymentRequest,
+  type ProofFile,
 } from '../../../services/workspace/workspace.service';
-import { InvoiceDocument } from '../components/InvoiceDocument';
-import { PlanCheckoutModal } from '../components/PlanCheckoutModal';
+import { InvoiceDocument, money } from '../components/InvoiceDocument';
+import { PaymentProofModal } from '../components/PaymentProofModal';
 import { InvoiceDocSkeleton } from '../../admin/components/AdminUi';
 
 export function InvoiceDetailPage() {
@@ -16,12 +16,12 @@ export function InvoiceDetailPage() {
   const navigate = useNavigate();
   const { activeWorkspace } = useAuth();
   const [invoice, setInvoice] = useState<BillingInvoice | null>(null);
-  const [methods, setMethods] = useState<PaymentMethodInfo[]>([]);
+  const [pending, setPending] = useState<PaymentRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [paying, setPaying] = useState(false);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [proofOpen, setProofOpen] = useState(false);
 
-  const canPay = activeWorkspace?.role === 'admin';
+  const isAdmin = activeWorkspace?.role === 'admin';
 
   useEffect(() => {
     if (!activeWorkspace?.workspaceId || !invoiceId) return;
@@ -30,23 +30,27 @@ export function InvoiceDetailPage() {
       .then(setInvoice)
       .catch((err) => setError(err instanceof Error ? err.message : 'Invoice not found.'));
     workspaceService
-      .listPaymentMethods(activeWorkspace.workspaceId)
-      .then((data) => setMethods(data.paymentMethods))
-      .catch(() => setMethods([]));
+      .getBillingPlan(activeWorkspace.workspaceId)
+      .then((data) => setPending(data.pendingRequest ?? null))
+      .catch(() => setPending(null));
   }, [activeWorkspace?.workspaceId, invoiceId]);
 
-  const pay = async (card?: CheckoutCard) => {
+  /** Receipt goes to verification — the invoice is marked paid only after approval. */
+  const submitProof = async (file: ProofFile) => {
     if (!activeWorkspace?.workspaceId || !invoiceId) return;
-    setPaying(true);
+    setBusy(true);
     setError(null);
     try {
-      const paid = await workspaceService.payInvoice(activeWorkspace.workspaceId, invoiceId, card);
-      setInvoice(paid);
-      setCheckoutOpen(false);
+      const { request } = await workspaceService.submitPaymentRequest(activeWorkspace.workspaceId, {
+        invoiceId,
+        file,
+      });
+      setPending(request);
+      setProofOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Payment failed.');
+      setError(err instanceof Error ? err.message : 'Could not submit the receipt.');
     } finally {
-      setPaying(false);
+      setBusy(false);
     }
   };
 
@@ -69,38 +73,42 @@ export function InvoiceDetailPage() {
     return <InvoiceDocSkeleton />;
   }
 
+  const pendingForThis = pending && pending.invoiceId === invoice.id;
+
   return (
     <div className="-mx-3.5 min-h-0 flex-1 overflow-y-auto bg-white px-3.5 py-4 sm:-mx-5 sm:px-5 md:-ml-6 md:px-6 lg:-mr-6">
-      {error && !checkoutOpen ? <p className="mb-3 text-[12px] text-[#DC2626]">{error}</p> : null}
+      {error && !proofOpen ? <p className="mb-3 text-[12px] text-[#DC2626]">{error}</p> : null}
+      {pending ? (
+        <p className="mb-3 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[12px] text-[#92400E]" role="status">
+          {pendingForThis
+            ? 'Your payment receipt for this invoice is awaiting verification.'
+            : `A payment receipt (${money(pending.amount, pending.currency)}) is already awaiting verification.`}
+        </p>
+      ) : null}
       <InvoiceDocument
         invoice={invoice}
         backTo="/app/billing"
-        canPay={canPay}
-        paying={paying}
+        canPay={isAdmin && invoice.total > 0 && !pending}
+        paying={busy}
+        payLabel="Upload payment receipt"
         onPay={() => {
-          if (invoice.total <= 0) {
-            void pay();
-            return;
-          }
           setError(null);
-          setCheckoutOpen(true);
+          setProofOpen(true);
         }}
         onPrint={() => window.print()}
       />
-      <PlanCheckoutModal
-        open={checkoutOpen}
-        mode="invoice"
+      <PaymentProofModal
+        open={proofOpen}
         title={`Pay ${invoice.number}`}
         amount={invoice.total}
         currency={invoice.currency}
-        savedMethods={methods}
-        busy={paying}
+        busy={busy}
         error={error}
         onClose={() => {
-          setCheckoutOpen(false);
+          setProofOpen(false);
           setError(null);
         }}
-        onPay={pay}
+        onSubmit={submitProof}
       />
     </div>
   );

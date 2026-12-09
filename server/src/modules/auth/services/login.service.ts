@@ -1,4 +1,5 @@
 import { AppError, AuthError } from '../../../shared/errors/AppError';
+import { assertAccountActive, isAccountBlocked } from './session-check';
 import { AuthDeps, authRepository } from '../auth.repository';
 import { verifyPassword } from '../security/password-hasher';
 import {
@@ -90,6 +91,18 @@ export function createLoginService(deps: AuthDeps = authRepository) {
           userAgent: input.ctx?.userAgent,
         });
         throw new AuthError('Invalid email or password.', 'INVALID_CREDENTIALS');
+      }
+
+      if (isAccountBlocked(user)) {
+        deps.audit({
+          action: 'LOGIN_FAILED',
+          userId: user.id,
+          email,
+          ip,
+          userAgent: input.ctx?.userAgent,
+          metadata: { reason: `account_${user.accountStatus}` },
+        });
+        assertAccountActive(user);
       }
 
       if (!user.emailVerifiedAt) {

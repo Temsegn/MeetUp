@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
-import { AppError, ValidationError } from '../../../shared/errors/AppError';
+import { assertPlanLimit } from '../../billing/plan-limits';
+import { AppError, ForbiddenError, ValidationError } from '../../../shared/errors/AppError';
 import { logger } from '../../../infrastructure/logging/logger';
 import { recordingFileRepository, RecordingFileDeps } from '../recordings.repository';
 import { convertToMp4, probeDurationSeconds, extractPosterFrame } from '../transcode';
@@ -142,6 +143,27 @@ export function createRecordingsService(deps: RecordingServiceDeps = defaultDeps
       if (!workspaceId) {
         await deps.files.removeAbsolute(input.filePath);
         throw new ValidationError('Workspace is required to save a recording. Rejoin from your organization.');
+      }
+
+      // The uploader must belong to the target workspace (the header is client-supplied).
+      const uploaderMember = Types.ObjectId.isValid(input.userId)
+        ? await WorkspaceMember.exists({
+            workspaceId,
+            userId: new Types.ObjectId(input.userId),
+            status: 'active',
+          })
+        : null;
+      if (!uploaderMember) {
+        await deps.files.removeAbsolute(input.filePath);
+        throw new ForbiddenError('You are not a member of this workspace.');
+      }
+
+      // Plan storage quota.
+      try {
+        await assertPlanLimit(String(workspaceId), 'recordingStorage', { adding: uploadBytes });
+      } catch (err) {
+        await deps.files.removeAbsolute(input.filePath);
+        throw err;
       }
 
       const recordingId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

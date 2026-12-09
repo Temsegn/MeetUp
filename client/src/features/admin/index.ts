@@ -15,3 +15,4 @@ export {
   AdminAuditLogsPage,
   AdminSystemSettingsPage,
 } from './pages/AdminMorePages';
+export { AdminPaymentRequestsPage } from './pages/AdminPaymentRequestsPage';

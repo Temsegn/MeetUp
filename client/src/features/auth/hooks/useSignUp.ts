@@ -4,7 +4,7 @@ import { ApiError, authService } from '../../../services/auth/auth.service';
 import { validateSignUp, type SignUpFormValues, type FieldErrors } from '../schemas/auth.schemas';
 
 export function useSignUp() {
-  const { signUp, signOut } = useAuth();
+  const { signUp } = useAuth();
   const [values, setValues] = useState<SignUpFormValues>({
     firstName: '',
     lastName: '',
@@ -45,8 +45,7 @@ export function useSignUp() {
         company: values.company.trim(),
         teamSize: values.teamSize,
       });
-      // Stay on register page and ask to verify — clear the auto-login session.
-      await signOut();
+      // No session until the email is verified — show the check-your-email step.
       setPendingVerifyEmail(email);
     } catch (err: unknown) {
       if (err instanceof ApiError) {

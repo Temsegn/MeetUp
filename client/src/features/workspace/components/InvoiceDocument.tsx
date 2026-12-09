@@ -34,6 +34,7 @@ export function InvoiceDocument({
   canPay,
   paying,
   onPay,
+  payLabel,
   onPrint,
 }: {
   invoice: BillingInvoice;
@@ -41,6 +42,8 @@ export function InvoiceDocument({
   canPay?: boolean;
   paying?: boolean;
   onPay?: () => void;
+  /** Button text (workspace: upload receipt; platform admin: mark paid). */
+  payLabel?: string;
   onPrint?: () => void;
 }) {
   const period = `${fmtDate(invoice.periodStart)} – ${fmtDate(invoice.periodEnd)}`;
@@ -82,7 +85,7 @@ export function InvoiceDocument({
               onClick={onPay}
               className="inline-flex h-9 items-center rounded-xl bg-[#016BE6] px-3 text-[12px] font-semibold text-white disabled:opacity-60"
             >
-              {paying ? 'Paying…' : invoice.total > 0 ? 'Pay now' : 'Mark paid'}
+              {paying ? 'Working…' : payLabel ?? (invoice.total > 0 ? 'Pay now' : 'Mark paid')}
             </button>
           ) : null}
         </div>

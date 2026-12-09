@@ -6,6 +6,7 @@ import {
   refreshSession,
   getAccessToken,
   subscribeSessionExpired,
+  getSessionEndReason,
   User,
 } from '../services/auth/auth.service';
 import { workspaceService, WorkspaceMembership } from '../services/workspace/workspace.service';
@@ -86,7 +87,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(null);
       setWorkspaces([]);
       void authService.signOut().catch(() => {});
-      navigate('/sign-in', { replace: true, state: { message: SESSION_EXPIRED_MESSAGE } });
+      const end = getSessionEndReason();
+      navigate('/sign-in', {
+        replace: true,
+        state:
+          end.reason === 'suspended'
+            ? { error: end.message || 'Your account has been suspended. Contact support for help.' }
+            : { message: SESSION_EXPIRED_MESSAGE },
+      });
     });
   }, [navigate]);
 
@@ -104,7 +112,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       rememberMe: boolean,
       extras?: { company?: string; teamSize?: string },
     ) => {
-      const u = await authService.signUp({
+      await authService.signUp({
         name,
         email,
         password,
@@ -112,8 +120,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         company: extras?.company,
         teamSize: extras?.teamSize,
       });
-      setUser(u);
-      workspaceService.listMine().then(setWorkspaces).catch(() => {});
+      // Not signed in yet — the account must verify its email first.
     },
     [],
   );

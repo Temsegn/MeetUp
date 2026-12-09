@@ -10,6 +10,7 @@ import { Message } from '../../database/models/Message.model';
 import { Meeting } from '../../database/models/Meeting.model';
 import { NotFoundError, ForbiddenError, ValidationError } from '../../shared/errors/AppError';
 import { authRepository } from '../auth/auth.repository';
+import { requirePlanFeature } from '../billing/plan-limits';
 import { storage } from '../../infrastructure/storage/local.storage';
 import { emitDmMessage, emitDmUpdate, emitDmRead, isUserOnline } from './messages.gateway';
 import { assertConversationMember, messagesService } from './messages.service';
@@ -46,7 +47,12 @@ type UploadSession = {
 
 const uploads = new Map<string, UploadSession>();
 
+/** Types that can run script when opened in our origin are never accepted. */
+const BLOCKED_MIME = new Set(['image/svg+xml', 'text/html', 'application/xhtml+xml', 'text/xml', 'application/xml']);
+
 function mimeAllowed(mime: string): boolean {
+  const m = mime.toLowerCase().split(';')[0]!.trim();
+  if (BLOCKED_MIME.has(m)) return false;
   if (ALLOWED_MIME_EXACT.has(mime)) return true;
   return ALLOWED_MIME_PREFIXES.some((p) => mime.startsWith(p));
 }
@@ -121,7 +127,7 @@ router.get('/conversations', requireWorkspace('member'), async (req: AuthRequest
   res.json({ conversations });
 });
 
-router.post('/conversations', requireWorkspace('member'), async (req: AuthRequest, res) => {
+router.post('/conversations', requireWorkspace('member'), requirePlanFeature('messages'), async (req: AuthRequest, res) => {
   const body = req.body as { type?: 'direct' | 'group'; name?: string; memberIds?: string[] };
   const workspaceId = new Types.ObjectId(req.workspaceId!);
   const userId = new Types.ObjectId(req.user!.id);
@@ -568,8 +574,18 @@ router.get('/files', requireWorkspace('member'), async (req: AuthRequest, res) =
   }
 
   const buf = await storage.get('files', relativeKey);
-  res.setHeader('Content-Type', mime);
-  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(name)}"`);
+  // Legacy SVG/HTML uploads are forced to download as opaque bytes.
+  const baseMime = mime.toLowerCase().split(';')[0]!.trim();
+  const safeInline =
+    !BLOCKED_MIME.has(baseMime) &&
+    (baseMime.startsWith('image/') || baseMime.startsWith('video/') || baseMime.startsWith('audio/'));
+  res.setHeader('Content-Type', BLOCKED_MIME.has(baseMime) ? 'application/octet-stream' : mime);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:");
+  res.setHeader(
+    'Content-Disposition',
+    `${safeInline ? 'inline' : 'attachment'}; filename="${encodeURIComponent(name)}"`,
+  );
   res.setHeader('Cache-Control', 'private, max-age=3600');
   res.send(buf);
 });

@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { assertPlanLimit, assertPlanFeature } from '../billing/plan-limits';
 import { Types } from 'mongoose';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors/AppError';
 import { hashToken } from '../auth/security/token-hasher';
@@ -213,6 +214,9 @@ export function createWorkspaceService() {
         patch.dateFormat !== undefined ||
         patch.timeFormat !== undefined;
 
+      if (patch.waitingRoom === true) await assertPlanFeature(workspaceId, 'waitingRoom');
+      if (patch.autoRecord === true) await assertPlanFeature(workspaceId, 'autoRecord');
+
       const ws = hasSettingsPatch
         ? await workspaceRepository.updateSettings(workspaceId, {
             waitingRoom: patch.waitingRoom,
@@ -297,6 +301,15 @@ export function createWorkspaceService() {
       if (existingMemberUser) {
         const already = await workspaceRepository.findMember(workspaceId, existingMemberUser.id);
         if (already) throw new ValidationError('This person is already a workspace member.');
+      }
+
+      // Plan seat limit (members + pending invites). Re-sending an existing
+      // pending invite does not take a new seat.
+      {
+        const pendingForLimit = await workspaceRepository.listPendingInvites(workspaceId);
+        if (!pendingForLimit.some((p) => p.email === email)) {
+          await assertPlanLimit(workspaceId, 'members');
+        }
       }
 
       const workspace = await workspaceRepository.findById(workspaceId);
@@ -866,6 +879,9 @@ export function createWorkspaceService() {
       const target = await workspaceRepository.findManagedMember(workspaceId, targetUserId);
       if (!target) throw new NotFoundError('Member');
       if (targetUserId === actor.id) throw new ValidationError('You cannot deactivate yourself.');
+      if (status === 'active' && target.status !== 'active') {
+        await assertPlanLimit(workspaceId, 'members', { countPendingInvites: false });
+      }
       const updated = await workspaceRepository.updateMemberStatus(workspaceId, targetUserId, status);
       if (!updated) throw new NotFoundError('Member');
       return updated;

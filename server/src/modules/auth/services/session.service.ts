@@ -7,6 +7,7 @@ import {
   REFRESH_SESSION_TTL_SECONDS,
 } from '../auth.constants';
 import { RequestContext, SessionRecord, UserRecord } from '../auth.types';
+import { assertAccountActive, isAccountBlocked } from './session-check';
 
 /**
  * Refresh-session lifecycle: creation, rotation, reuse detection, revocation.
@@ -112,6 +113,10 @@ export function createSessionService(deps: AuthDeps = authRepository) {
       const user = await deps.findUserById(session.userId);
       if (!user) {
         throw new AuthError('Account no longer exists.', 'USER_NOT_FOUND');
+      }
+      if (isAccountBlocked(user)) {
+        await deps.revokeSession(session.id, `account_${user.accountStatus}`, now);
+        assertAccountActive(user);
       }
 
       // Rotate: new token, previous hash retained for reuse detection.

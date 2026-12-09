@@ -1,4 +1,20 @@
 import { apiFetch } from '../../../services/auth/auth.service';
+import type { PaymentRequest } from '../../../services/workspace/workspace.service';
+
+export type AdminPaymentRequest = PaymentRequest & {
+  workspaceName: string;
+  currentPlan: { planKey: string; status: string } | null;
+  requester: { name: string; email: string } | null;
+  reviewer: { name: string; email: string } | null;
+};
+
+export type AdminPaymentRequestList = {
+  total: number;
+  pendingCount: number;
+  page: number;
+  limit: number;
+  requests: AdminPaymentRequest[];
+};
 
 export type AdminOverview = {
   kpis: {
@@ -134,6 +150,25 @@ export const adminApi = {
   getInvoice: (id: string) => apiFetch<Record<string, unknown>>(`/admin/invoices/${id}`),
   payInvoice: (id: string) =>
     apiFetch<Record<string, unknown>>(`/admin/invoices/${id}/pay`, { method: 'POST' }),
+  /** Manual payment verification (super admin only). */
+  listPaymentRequests: (q: { status?: string; page?: number; limit?: number } = {}) => {
+    const params = new URLSearchParams();
+    Object.entries(q).forEach(([k, v]) => {
+      if (v !== undefined && v !== '') params.set(k, String(v));
+    });
+    const qs = params.toString();
+    return apiFetch<AdminPaymentRequestList>(`/admin/payment-requests${qs ? `?${qs}` : ''}`);
+  },
+  approvePaymentRequest: (id: string, note = '') =>
+    apiFetch<{ request: AdminPaymentRequest }>(`/admin/payment-requests/${id}/approve`, {
+      method: 'POST',
+      body: { note },
+    }),
+  rejectPaymentRequest: (id: string, reason: string) =>
+    apiFetch<{ request: AdminPaymentRequest }>(`/admin/payment-requests/${id}/reject`, {
+      method: 'POST',
+      body: { reason },
+    }),
   updateSubscription: (id: string, body: Record<string, unknown>) =>
     apiFetch<Record<string, unknown>>(`/admin/subscriptions/${id}`, {
       method: 'PATCH',

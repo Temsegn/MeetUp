@@ -30,8 +30,14 @@ type ControlItem = {
   danger?: boolean;
   disabled?: boolean;
   recording?: boolean;
+  /** Unread count shown as a red pill on the icon (e.g. chat). */
+  badge?: number;
   onClick?: () => void;
 };
+
+function formatBadge(n: number): string {
+  return n > 99 ? '99+' : String(n);
+}
 
 type Props = {
   muted: boolean;
@@ -43,6 +49,8 @@ type Props = {
   whiteboardOpen: boolean;
   participantsOpen: boolean;
   chatOpen: boolean;
+  /** Chat messages received while the chat panel was closed. */
+  chatUnread?: number;
   canEndMeeting?: boolean;
   canRecord?: boolean;
   canLock?: boolean;
@@ -79,12 +87,12 @@ function LabeledControl({ item, fill = false }: { item: ControlItem; fill?: bool
         'flex shrink-0 flex-col items-center gap-0.5 py-0.5 disabled:opacity-40',
         fill ? 'w-full min-w-10 flex-1 sm:min-w-12' : 'w-10 sm:w-12 lg:w-14 xl:w-16',
       )}
-      aria-label={item.label}
+      aria-label={item.badge ? `${item.label}, ${item.badge} unread` : item.label}
       title={item.label}
     >
       <span
         className={cn(
-          'inline-flex size-9 items-center justify-center rounded-full transition-colors sm:size-10 lg:size-11',
+          'relative inline-flex size-9 items-center justify-center rounded-full transition-colors sm:size-10 lg:size-11',
           item.active
             ? item.danger || item.recording
               ? 'bg-[#FEE2E2] text-[#DC2626]'
@@ -96,6 +104,14 @@ function LabeledControl({ item, fill = false }: { item: ControlItem; fill?: bool
           className={cn('size-4 sm:size-[18px] lg:size-5', item.recording && 'fill-current')}
           strokeWidth={2}
         />
+        {item.badge ? (
+          <span
+            className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#DC2626] px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white"
+            aria-hidden
+          >
+            {formatBadge(item.badge)}
+          </span>
+        ) : null}
       </span>
       <span className="hidden max-w-full truncate text-[10px] tracking-[0.02em] text-[#667383] lg:block lg:text-[11px]">
         {item.label}
@@ -150,6 +166,7 @@ export function ConferenceControlBar(props: Props) {
         label: 'Chat',
         icon: MessageSquare,
         active: props.chatOpen,
+        badge: props.chatOpen ? 0 : props.chatUnread ?? 0,
         onClick: props.onToggleChat,
       },
       {
@@ -225,6 +242,7 @@ export function ConferenceControlBar(props: Props) {
     props.sharing,
     props.shareDisabled,
     props.chatOpen,
+    props.chatUnread,
     props.participantsOpen,
     props.handRaised,
     props.whiteboardOpen,
@@ -294,6 +312,7 @@ export function ConferenceControlBar(props: Props) {
                 label: 'More',
                 icon: MoreHorizontal,
                 active: moreOpen,
+                badge: overflowMobile.reduce((sum, it) => sum + (it.badge ?? 0), 0),
                 onClick: () => {
                   setReactionsOpen(false);
                   setMoreOpen((v) => !v);
@@ -315,7 +334,8 @@ export function ConferenceControlBar(props: Props) {
                       disabled={item.disabled}
                       onClick={() => {
                         item.onClick?.();
-                        if (item.id !== 'reactions') setMoreOpen(false);
+                        // Close the list so the reaction picker isn't hidden under it.
+                        setMoreOpen(false);
                       }}
                       className={cn(
                         'flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-[13px] font-medium text-[#151D2B] hover:bg-[#F8FAFC] disabled:opacity-40',
@@ -324,6 +344,11 @@ export function ConferenceControlBar(props: Props) {
                     >
                       <Icon className={cn('size-4 shrink-0', item.recording && 'fill-current text-[#DC2626]')} />
                       {item.label}
+                      {item.badge ? (
+                        <span className="ml-auto flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#DC2626] px-1 text-[10px] font-bold leading-none text-white">
+                          {formatBadge(item.badge)}
+                        </span>
+                      ) : null}
                     </button>
                   );
                 })}
@@ -343,7 +368,7 @@ export function ConferenceControlBar(props: Props) {
       {reactionsOpen ? (
         <div
           ref={reactionsRef}
-          className="absolute bottom-[calc(100%+10px)] left-1/2 z-50 w-[min(280px,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-[#E8ECF1] bg-white p-2.5 shadow-xl"
+          className="absolute bottom-[calc(100%+10px)] left-1/2 z-[90] w-[min(280px,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-[#E8ECF1] bg-white p-2.5 shadow-xl"
         >
           <p className="mb-1.5 px-1 text-center text-[10px] font-medium text-[#6F7B8C]">
             Send as {props.userName ?? 'You'}

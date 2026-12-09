@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { authenticate } from '../auth/auth.middleware';
 import type { AuthRequest } from '../auth/auth.types';
-import { requirePlatformAdmin } from './admin.middleware';
+import { requirePlatformAdmin, requireSuperAdmin } from './admin.middleware';
+import { paymentRequestsService } from '../billing/payment-requests.service';
+import { sendProof } from '../billing/billing.routes';
 import { adminService } from './admin.service';
 import type { PlanKey } from '../../database/models/Plan.model';
 
@@ -141,7 +143,7 @@ adminRouter.get('/plans', async (_req, res, next) => {
   }
 });
 
-adminRouter.patch('/plans/:key', async (req: AuthRequest, res, next) => {
+adminRouter.patch('/plans/:key', requireSuperAdmin, async (req: AuthRequest, res, next) => {
   try {
     const key = String(req.params.key) as PlanKey;
     if (key !== 'free' && key !== 'pro' && key !== 'enterprise') {
@@ -170,7 +172,7 @@ adminRouter.get('/subscriptions', async (req, res, next) => {
   }
 });
 
-adminRouter.patch('/subscriptions/:id', async (req: AuthRequest, res, next) => {
+adminRouter.patch('/subscriptions/:id', requireSuperAdmin, async (req: AuthRequest, res, next) => {
   try {
     res.json(
       await adminService.updateSubscription(
@@ -216,9 +218,51 @@ adminRouter.get('/invoices/:id', async (req, res, next) => {
   }
 });
 
-adminRouter.post('/invoices/:id/pay', async (req: AuthRequest, res, next) => {
+adminRouter.post('/invoices/:id/pay', requireSuperAdmin, async (req: AuthRequest, res, next) => {
   try {
     res.json(await adminService.payInvoice(req.user!, String(req.params.id), req.ip));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Manual payment verification (super_admin only) ───────────────────────────
+
+adminRouter.get('/payment-requests', requireSuperAdmin, async (req, res, next) => {
+  try {
+    res.json(
+      await paymentRequestsService.listAll({
+        status: typeof req.query.status === 'string' ? req.query.status : undefined,
+        page: req.query.page ? Number(req.query.page) : undefined,
+        limit: req.query.limit ? Number(req.query.limit) : undefined,
+      }),
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.get('/payment-requests/:id/proof', requireSuperAdmin, async (req, res, next) => {
+  try {
+    sendProof(res, await paymentRequestsService.loadProof(String(req.params.id)));
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/payment-requests/:id/approve', requireSuperAdmin, async (req: AuthRequest, res, next) => {
+  try {
+    const note = (req.body as { note?: string } | undefined)?.note ?? '';
+    res.json({ request: await adminService.approvePaymentRequest(req.user!, String(req.params.id), note, req.ip) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/payment-requests/:id/reject', requireSuperAdmin, async (req: AuthRequest, res, next) => {
+  try {
+    const reason = (req.body as { reason?: string } | undefined)?.reason;
+    res.json({ request: await adminService.rejectPaymentRequest(req.user!, String(req.params.id), reason, req.ip) });
   } catch (err) {
     next(err);
   }

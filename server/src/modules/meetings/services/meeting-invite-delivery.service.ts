@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { joinTokenForMeeting } from './meeting-join-token';
 import { Meeting, IMeeting } from '../../../database/models/Meeting.model';
 import {
   MeetingInviteDelivery,
@@ -195,6 +196,7 @@ async function sendOneDelivery(
     (ws?.settings as { timeZone?: string } | undefined)?.timeZone ||
     'Asia/Riyadh';
   const method = row.kind === 'cancel' ? 'CANCEL' : 'REQUEST';
+  const personalJoinUrl = meetingJoinUrl(meeting.roomId, joinTokenForMeeting(meeting, row.email));
   const ics = buildMeetingIcs({
     calendarUid,
     sequence: row.sequence,
@@ -209,6 +211,7 @@ async function sendOneDelivery(
     organizerName: organizer.name,
     attendeeEmail: row.email,
     method,
+    joinUrl: personalJoinUrl,
   });
 
   const emailKind = row.kind === 'cancel' ? 'cancel' : row.kind === 'update' ? 'update' : 'invite';
@@ -226,6 +229,7 @@ async function sendOneDelivery(
     kind: emailKind,
     logoUrl: ws?.logoUrl ?? null,
     supportEmail: (ws?.email || '').trim() || 'support@samtal.cc',
+    joinUrl: personalJoinUrl,
     rsvp:
       emailKind === 'cancel'
         ? null

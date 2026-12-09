@@ -17,6 +17,12 @@ import { isMongoConnected } from '../../database/db';
 import { workerManager } from '../../media/managers/worker-manager';
 import type { UserRecord } from '../auth/auth.types';
 import { ensureDevPlatformAdmin } from './platform-admin.sync';
+import { authRepository } from '../auth/auth.repository';
+import { invalidateSessionCache } from '../auth/services/session-check';
+import { disconnectUserSockets } from '../../realtime/force-remove';
+import { paymentRequestsService } from '../billing/payment-requests.service';
+import { applyPlanChange } from '../billing/billing.service';
+import { invalidateEntitlements } from '../billing/plan-limits';
 import {
   markInvoicePaid,
   planMonthlyPrice,
@@ -548,9 +554,36 @@ export const adminService = {
     ip = '',
   ) {
     if (id === actor.id) throw new ValidationError('You cannot change your own account status.');
+    if (!Types.ObjectId.isValid(id)) throw new NotFoundError('User');
+    const target = await User.findById(id).select('platformRole').lean();
+    if (!target) throw new NotFoundError('User');
+    if (accountStatus !== 'active' && target.platformRole === 'super_admin') {
+      if (actor.platformRole !== 'super_admin') {
+        throw new ValidationError('Only a super admin can suspend another super admin.');
+      }
+      const others = await User.countDocuments({
+        _id: { $ne: id },
+        platformRole: 'super_admin',
+        accountStatus: 'active',
+      });
+      if (others === 0) throw new ValidationError('You cannot suspend the last active super admin.');
+    }
     const u = await User.findByIdAndUpdate(id, { $set: { accountStatus } }, { new: true });
     if (!u) throw new NotFoundError('User');
-    await audit(actor, `user.${accountStatus}`, { type: 'user', id }, {}, ip);
+    let disconnected = 0;
+    if (accountStatus !== 'active') {
+      // Blocked accounts lose every session and live connection immediately.
+      await authRepository.revokeUserSessions(id, { reason: `account_${accountStatus}`, at: new Date() });
+      invalidateSessionCache();
+      disconnected = disconnectUserSockets(
+        id,
+        'ACCOUNT_SUSPENDED',
+        accountStatus === 'banned'
+          ? 'Your account has been banned.'
+          : 'Your account has been suspended. Contact support for help.',
+      );
+    }
+    await audit(actor, `user.${accountStatus}`, { type: 'user', id }, { disconnected }, ip);
     return this.getUser(id);
   },
 
@@ -626,6 +659,7 @@ export const adminService = {
       { new: true, upsert: true },
     ).lean();
     if (!updated) throw new NotFoundError('Plan');
+    invalidateEntitlements();
     await audit(actor, 'plan.update', { type: 'plan', id: key }, patch as Record<string, unknown>, ip);
     await syncAllInvoices();
     return this.listPlans();
@@ -741,6 +775,7 @@ export const adminService = {
       sub.status = patch.status;
     }
     await sub.save();
+    invalidateEntitlements(String(sub.workspaceId));
     await syncInvoiceForWorkspace(String(sub.workspaceId));
     await audit(
       actor,
@@ -813,6 +848,30 @@ export const adminService = {
     const inv = await Invoice.findById(id);
     if (!inv) throw new NotFoundError('Invoice');
     return toInvoiceDto(inv);
+  },
+
+  async approvePaymentRequest(actor: UserRecord, id: string, note: string, ip = '') {
+    const request = await paymentRequestsService.approve(id, actor, applyPlanChange, note);
+    await audit(
+      actor,
+      'payment.approve',
+      { type: 'payment_request', id },
+      { workspaceId: request.workspaceId, planKey: request.planKey, amount: request.amount },
+      ip,
+    );
+    return request;
+  },
+
+  async rejectPaymentRequest(actor: UserRecord, id: string, reason: unknown, ip = '') {
+    const request = await paymentRequestsService.reject(id, actor, reason);
+    await audit(
+      actor,
+      'payment.reject',
+      { type: 'payment_request', id },
+      { workspaceId: request.workspaceId, reason: request.reviewNote },
+      ip,
+    );
+    return request;
   },
 
   async payInvoice(actor: UserRecord, id: string, ip = '') {

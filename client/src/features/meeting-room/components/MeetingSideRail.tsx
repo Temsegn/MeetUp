@@ -5,6 +5,8 @@ type Props = {
   participantsOpen: boolean;
   chatOpen: boolean;
   participantCount: number;
+  /** Chat messages received while the chat panel was closed. */
+  chatUnread?: number;
   onToggleParticipants: () => void;
   onToggleChat: () => void;
 };
@@ -17,6 +19,7 @@ export function MeetingSideRail({
   participantsOpen,
   chatOpen,
   participantCount,
+  chatUnread = 0,
   onToggleParticipants,
   onToggleChat,
 }: Props) {
@@ -50,14 +53,19 @@ export function MeetingSideRail({
         type="button"
         onClick={onToggleChat}
         className={cn(
-          'inline-flex size-8 items-center justify-center rounded-xl transition-colors sm:size-9',
+          'relative inline-flex size-8 items-center justify-center rounded-xl transition-colors sm:size-9',
           chatOpen ? 'bg-[#E5F1FF] text-[#016BE6]' : 'text-[#475569] hover:bg-[#F1F5F9]',
         )}
-        aria-label="Chat"
+        aria-label={!chatOpen && chatUnread > 0 ? `Chat, ${chatUnread} unread` : 'Chat'}
         title="Chat"
         aria-pressed={chatOpen}
       >
         <MessageSquare className="size-4" strokeWidth={2} />
+        {!chatOpen && chatUnread > 0 ? (
+          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#DC2626] px-1 text-[9px] font-bold text-white">
+            {chatUnread > 99 ? '99+' : chatUnread}
+          </span>
+        ) : null}
       </button>
     </div>
   );

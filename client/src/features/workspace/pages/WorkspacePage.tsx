@@ -5,7 +5,6 @@ import { AppHeader } from '../../dashboard/components/AppHeader';
 import { useAuth } from '../../../contexts/AuthContext';
 import {
   workspaceService,
-  type PaymentMethodInfo,
   type Workspace,
 } from '../../../services/workspace/workspace.service';
 
@@ -16,7 +15,7 @@ export function WorkspacePage() {
   const [waitingRoom, setWaitingRoom] = useState(false);
   const [autoRecord, setAutoRecord] = useState(false);
   const [maxMinutes, setMaxMinutes] = useState(120);
-  const [methods, setMethods] = useState<PaymentMethodInfo[]>([]);
+  const [pendingPayment, setPendingPayment] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -42,9 +41,9 @@ export function WorkspacePage() {
       .catch(() => setError('Could not load workspace.'))
       .finally(() => setLoading(false));
     workspaceService
-      .listPaymentMethods(activeWorkspace.workspaceId)
-      .then((data) => setMethods(data.paymentMethods))
-      .catch(() => setMethods([]));
+      .getBillingPlan(activeWorkspace.workspaceId)
+      .then((data) => setPendingPayment(Boolean(data.pendingRequest)))
+      .catch(() => setPendingPayment(false));
   }, [activeWorkspace?.workspaceId]);
 
   const save = async () => {
@@ -201,22 +200,17 @@ export function WorkspacePage() {
                   <div className="flex items-start gap-3">
                     <CreditCard className="mt-0.5 size-4 text-[#016BE6]" />
                     <div>
-                      <p className="text-[13px] font-semibold text-[#151D2B]">Payment method</p>
-                      {methods[0] ? (
-                        <p className="mt-0.5 text-[12px] text-[#6F7B8C]">
-                          {methods[0].brand.charAt(0).toUpperCase() + methods[0].brand.slice(1)} ••••{' '}
-                          {methods[0].last4} · {methods[0].exp}
-                        </p>
-                      ) : (
-                        <p className="mt-0.5 text-[12px] text-[#6F7B8C]">
-                          Add a card on Billing to pay and upgrade to Pro or Enterprise.
-                        </p>
-                      )}
+                      <p className="text-[13px] font-semibold text-[#151D2B]">Payment</p>
+                      <p className="mt-0.5 text-[12px] text-[#6F7B8C]">
+                        {pendingPayment
+                          ? 'Your payment receipt is awaiting verification.'
+                          : 'Upgrade by uploading your payment receipt on Billing. We verify it, then switch your plan.'}
+                      </p>
                       <Link
                         to="/app/billing"
                         className="mt-2 inline-block text-[11px] font-semibold text-[#016BE6]"
                       >
-                        {methods[0] ? 'Manage billing' : 'Pay to upgrade'}
+                        {pendingPayment ? 'View status' : 'Upgrade plan'}
                       </Link>
                     </div>
                   </div>

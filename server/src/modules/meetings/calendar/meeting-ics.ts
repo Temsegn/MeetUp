@@ -22,10 +22,15 @@ export interface MeetingCalendarInput {
   joinUrl?: string;
 }
 
-export function meetingJoinUrl(roomId: string, inviteeEmail?: string): string {
+/**
+ * Public join link. Guests must use the personal `invite` token from their
+ * invitation (see meeting-join-token.ts); without it the link only works for
+ * signed-in members.
+ */
+export function meetingJoinUrl(roomId: string, inviteToken?: string): string {
   const base = `${env.FRONTEND_URL}/join/${encodeURIComponent(roomId)}`;
-  if (!inviteeEmail) return base;
-  return `${base}?email=${encodeURIComponent(inviteeEmail)}`;
+  if (!inviteToken) return base;
+  return `${base}?invite=${encodeURIComponent(inviteToken)}`;
 }
 
 export function ensureCalendarUid(meetingId: string, existing?: string | null): string {
@@ -47,7 +52,7 @@ export function buildMeetingIcs(input: MeetingCalendarInput): {
   contentType: string;
 } {
   const joinUrl =
-    input.joinUrl ?? meetingJoinUrl(input.roomId, input.attendeeEmail);
+    input.joinUrl ?? meetingJoinUrl(input.roomId);
   const descParts = [
     (input.description || '').trim(),
     `Join: ${joinUrl}`,
