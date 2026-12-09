@@ -6,6 +6,14 @@ export interface SavedRecording {
   storageKey: string;
   /** 'processing' until the background MP4 conversion finishes. */
   status: 'processing' | 'ready';
+  /** Set when the workspace is now over its plan's recording storage. */
+  storageWarning?: StorageWarning | null;
+}
+
+export interface StorageWarning {
+  usedBytes: number;
+  limitBytes: number;
+  planKey: string;
 }
 
 export interface UploadRecordingInput {

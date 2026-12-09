@@ -1,5 +1,5 @@
 import { API_URL } from '../../../lib/apiUrl';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { MonitorUp, X } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -20,7 +20,12 @@ import { useBackgroundEffect } from '../../media/hooks/useBackgroundEffect';
 import { useReactions } from '../../collaboration/hooks/useReactions';
 import { ReactionOverlay } from '../../collaboration/components/ReactionOverlay/ReactionOverlay';
 import { useMeetingScreenRecorder } from '../../media/recording/useMeetingScreenRecorder';
-import { WhiteboardStage, useWhiteboardVisibility } from '../../whiteboard';
+import { useWhiteboardVisibility } from '../../whiteboard/hooks/useWhiteboardVisibility';
+
+// Excalidraw is large; load it only when someone opens the whiteboard.
+const WhiteboardStage = lazy(() =>
+  import('../../whiteboard/components/WhiteboardStage').then((m) => ({ default: m.WhiteboardStage })),
+);
 import {
   ControlRequestDialog,
   RemoteControlBanner,
@@ -1487,6 +1492,14 @@ export function LiveMeetingPage() {
       >
         <div className="relative min-h-0 min-w-0 overflow-hidden overflow-x-auto sm:overflow-x-hidden rounded-xl bg-[#EEF2F7] sm:rounded-2xl">
           {whiteboardOpen && socket ? (
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-sm text-[#5B6B82]">
+                  <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-[#016BE6] border-t-transparent" />
+                  Loading whiteboard…
+                </div>
+              }
+            >
             <WhiteboardStage
               socket={socket}
               roomId={roomId}
@@ -1498,6 +1511,7 @@ export function LiveMeetingPage() {
               }}
               addToast={addToast}
             />
+            </Suspense>
           ) : (
             <>
               <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-1 sm:p-2">

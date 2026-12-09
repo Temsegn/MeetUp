@@ -22,6 +22,7 @@ interface SaveRecordingResponse {
   recordingId?: string;
   /** 'processing' while the server converts to MP4 in the background. */
   status?: 'processing' | 'ready';
+  storageWarning?: { usedBytes: number; limitBytes: number; planKey: string } | null;
   warning?: string;
   error?: string;
 }
@@ -43,7 +44,19 @@ async function uploadRecording(
     bytes: saved.bytes || blob.size,
     recordingId: saved.recordingId,
     status: saved.status,
+    storageWarning: saved.storageWarning ?? null,
   };
+}
+
+function gb(bytes: number): string {
+  return `${Math.round((bytes / 1024 ** 3) * 10) / 10} GB`;
+}
+
+/** Recording is kept even over quota — tell the host to upgrade or clean up. */
+function storageWarningText(saved: SaveRecordingResponse): string | null {
+  const w = saved.storageWarning;
+  if (!w) return null;
+  return `Recording saved, but your workspace is over its storage limit (${gb(w.usedBytes)} of ${gb(w.limitBytes)}). Upgrade your plan or delete old recordings.`;
 }
 
 function downloadBlobLocally(blob: Blob, roomId: string) {
@@ -152,9 +165,11 @@ export function useMeetingScreenRecorder({
         setLastSavedPath(saved.path);
         addToast?.(
           saved.status === 'processing'
-            ? `Recording uploaded (${Math.max(1, Math.round(saved.bytes / 1e6))} MB). It will appear in Recordings in a moment while it's processed.`
+            ? `Recording uploaded (${Math.max(1, Math.round(saved.bytes / 1e6))} MB). It will appear in Recordings in a few seconds.`
             : `Recording saved (${Math.round(saved.bytes / 1e6)} MB). Find it under Recordings.`,
         );
+        const over = storageWarningText(saved);
+        if (over) addToast?.(over);
         return 'saved';
       } catch (uploadErr) {
         const msg =
@@ -190,6 +205,8 @@ export function useMeetingScreenRecorder({
           ? 'Recording uploaded. It will appear in Recordings while it is processed.'
           : 'Recording saved. Find it under Recordings.',
       );
+      const over = storageWarningText(saved);
+      if (over) addToast?.(over);
       return true;
     } catch (uploadErr) {
       const msg = uploadErr instanceof Error ? uploadErr.message : 'Failed to save recording';

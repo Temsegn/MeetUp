@@ -120,7 +120,7 @@ export class MeetingScreenRecorder {
       this.rafId = requestAnimationFrame(draw);
     };
 
-    this.canvasStream = this.canvas.captureStream(30);
+    this.canvasStream = this.canvas.captureStream(15);
 
     const { mixed, audioCtx } = this._mixAudio(opts.getAudioStreams);
     this.audioCtx = audioCtx;
@@ -135,8 +135,8 @@ export class MeetingScreenRecorder {
     const recorder = new MediaRecorder(combined, {
       mimeType,
       // Reduce upload and playback size while retaining usable meeting detail.
-      videoBitsPerSecond: 1_800_000,
-      audioBitsPerSecond: 128_000,
+      videoBitsPerSecond: 900_000,
+      audioBitsPerSecond: 64_000,
     });
     recorder.ondataavailable = (ev) => {
       if (ev.data?.size) this.chunks.push(ev.data);

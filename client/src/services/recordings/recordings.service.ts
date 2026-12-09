@@ -160,7 +160,9 @@ export const recordingsService = {
     const { stream } = await this.getMediaUrls(workspaceId, id);
     const a = document.createElement('a');
     a.href = `${stream}&download=1`;
-    a.download = filename.endsWith('.mp4') ? filename : `${filename}.mp4`;
+    // Empty = use the server's Content-Disposition name (title + real extension).
+    void filename;
+    a.download = '';
     a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();

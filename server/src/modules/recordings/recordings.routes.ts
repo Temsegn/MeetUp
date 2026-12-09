@@ -445,7 +445,13 @@ router.get('/:id/stream', mediaAuth, async (req: AuthRequest, res) => {
   }
 
   const range = req.headers.range;
-  const safeName = (rec.filename || `${rec.title || 'recording'}.mp4`).replace(/[^\w.\- ()]+/g, '_');
+  // Download name = meeting title + the file's real extension (a recording is
+  // WebM until its MP4 conversion finishes).
+  const ext = /webm/i.test(rec.mimeType || rec.filename || '') ? 'webm' : 'mp4';
+  const safeName = `${(rec.title || 'recording').trim() || 'recording'}.${ext}`.replace(
+    /[^\w.\- ()]+/g,
+    '_',
+  );
   res.setHeader('Content-Type', rec.mimeType || 'video/mp4');
   res.setHeader('Accept-Ranges', 'bytes');
   if (asDownload) {

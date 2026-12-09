@@ -47,6 +47,7 @@ export function createRecordingsController(deps?: RecordingServiceDeps) {
         storageKey: saved.storageKey,
         path: saved.storageKey,
         relativePath: saved.storageKey,
+        storageWarning: saved.storageWarning ?? null,
       });
     },
   };

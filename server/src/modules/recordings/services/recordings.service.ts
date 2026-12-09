@@ -1,11 +1,12 @@
 import { Types } from 'mongoose';
-import { assertPlanLimit } from '../../billing/plan-limits';
+import { getWorkspaceEntitlements, recordingBytesUsed } from '../../billing/plan-limits';
+import { promises as fsp } from 'fs';
 import { AppError, ForbiddenError, ValidationError } from '../../../shared/errors/AppError';
 import { logger } from '../../../infrastructure/logging/logger';
 import { recordingFileRepository, RecordingFileDeps } from '../recordings.repository';
-import { convertToMp4, probeDurationSeconds, extractPosterFrame } from '../transcode';
+import { convertToMp4, remuxWebm, probeDurationSeconds, extractPosterFrame } from '../transcode';
 import { sanitizeStorageSegment } from '../recordings.utils';
-import type { SavedRecording, UploadRecordingInput } from '../recordings.types';
+import type { SavedRecording, StorageWarning, UploadRecordingInput } from '../recordings.types';
 import { Recording } from '../../../database/models/Recording.model';
 import { Meeting } from '../../../database/models/Meeting.model';
 import { WorkspaceMember } from '../../../database/models/WorkspaceMember.model';
@@ -13,12 +14,33 @@ import { WorkspaceMember } from '../../../database/models/WorkspaceMember.model'
 export interface RecordingServiceDeps {
   files: RecordingFileDeps;
   transcode: (inputWebm: string, outputMp4: string) => Promise<void>;
+  /** Fast container remux that makes the WebM seekable (optional in tests). */
+  remux?: (inputWebm: string, outputWebm: string) => Promise<void>;
 }
 
 const defaultDeps: RecordingServiceDeps = {
   files: recordingFileRepository,
   transcode: convertToMp4,
+  remux: remuxWebm,
 };
+
+/**
+ * Over-quota check that never blocks: recordings are always kept, the caller
+ * just warns the user to upgrade or delete old recordings.
+ */
+async function storageWarningFor(
+  workspaceId: string,
+  addingBytes: number,
+): Promise<StorageWarning | null> {
+  try {
+    const ent = await getWorkspaceEntitlements(workspaceId);
+    const used = (await recordingBytesUsed(workspaceId)) + Math.max(0, addingBytes);
+    if (used <= ent.recordingStorageBytes) return null;
+    return { usedBytes: used, limitBytes: ent.recordingStorageBytes, planKey: ent.effectivePlanKey };
+  } catch {
+    return null;
+  }
+}
 
 const MP4_NAME = 'meeting-composite.mp4';
 const WEBM_NAME = 'meeting-composite.webm';
@@ -42,13 +64,43 @@ const queued = new Set<string>();
 
 export function createRecordingsService(deps: RecordingServiceDeps = defaultDeps) {
   /**
-   * Background step: WebM → MP4 (+faststart), then flip the row to 'ready'.
-   * On conversion failure the original WebM is kept and marked ready, so the
-   * recording is never lost — it just plays as WebM.
+   * Make an uploaded WebM playable right away: remux it (seconds) so it has a
+   * duration + seek index, then mark the row 'ready'. The MP4 transcode runs
+   * afterwards and swaps the file in when done.
    */
-  async function finalizeRecording(recordingDbId: string): Promise<void> {
+  async function makePlayableNow(recordingDbId: string): Promise<void> {
     const rec = await Recording.findById(recordingDbId);
     if (!rec || rec.status !== 'processing') return;
+    const webmKey = relativeKeyOf(rec.storageKey);
+    const webmPath = deps.files.pathFor(webmKey);
+    if (deps.remux) {
+      const tmp = `${webmPath}.remux.webm`;
+      try {
+        await deps.remux(webmPath, tmp);
+        await fsp.rename(tmp, webmPath);
+      } catch (err) {
+        await fsp.unlink(tmp).catch(() => {});
+        logger.warn('Recording quick remux failed — serving the original WebM', {
+          recordingId: rec.recordingId,
+          err: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    rec.bytes = await deps.files.size(webmPath).catch(() => rec.bytes);
+    rec.durationSeconds = await probeDurationSeconds(webmPath).catch(() => 0);
+    rec.status = 'ready';
+    await rec.save();
+  }
+
+  /**
+   * Background step: WebM → MP4 (+faststart), then swap the row to the MP4.
+   * On conversion failure the WebM is kept (already playable) — the
+   * recording is never lost.
+   */
+  async function finalizeRecording(recordingDbId: string): Promise<void> {
+    await makePlayableNow(recordingDbId);
+    const rec = await Recording.findById(recordingDbId);
+    if (!rec || rec.mimeType === 'video/mp4') return;
 
     const webmKey = relativeKeyOf(rec.storageKey);
     const mp4Key = `${dirOf(webmKey)}/${MP4_NAME}`;
@@ -96,7 +148,16 @@ export function createRecordingsService(deps: RecordingServiceDeps = defaultDeps
   function enqueueFinalize(recordingDbId: string): void {
     if (queued.has(recordingDbId)) return;
     queued.add(recordingDbId);
+    // The quick remux runs right away (seconds) so the recording is listed
+    // and playable immediately; only the slow MP4 transcode waits its turn.
+    const quick = makePlayableNow(recordingDbId).catch((err) => {
+      logger.warn('Recording quick-ready step failed', {
+        recordingDbId,
+        err: err instanceof Error ? err.message : String(err),
+      });
+    });
     transcodeChain = transcodeChain
+      .then(() => quick)
       .then(() => finalizeRecording(recordingDbId))
       .catch((err) => {
         logger.error('Recording finalize crashed', {
@@ -158,13 +219,9 @@ export function createRecordingsService(deps: RecordingServiceDeps = defaultDeps
         throw new ForbiddenError('You are not a member of this workspace.');
       }
 
-      // Plan storage quota.
-      try {
-        await assertPlanLimit(String(workspaceId), 'recordingStorage', { adding: uploadBytes });
-      } catch (err) {
-        await deps.files.removeAbsolute(input.filePath);
-        throw err;
-      }
+      // Plan storage quota: never drop a meeting recording — save it and
+      // tell the user they are over the limit.
+      const storageWarning = await storageWarningFor(String(workspaceId), uploadBytes);
 
       const recordingId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const relativeDir = `${roomId}/${recordingId}`;
@@ -252,6 +309,7 @@ export function createRecordingsService(deps: RecordingServiceDeps = defaultDeps
         bytes: uploadBytes,
         storageKey,
         status: 'processing',
+        storageWarning,
       };
     },
 

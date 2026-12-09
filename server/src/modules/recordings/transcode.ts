@@ -98,6 +98,31 @@ export async function convertToMp4(inputWebm: string, outputMp4: string): Promis
 }
 
 /**
+ * Fast WebM → WebM remux (no re-encode). MediaRecorder output has no duration
+ * or seek index; copying the streams into a fresh container adds both, so the
+ * recording plays and seeks in seconds — long before the MP4 transcode ends.
+ */
+export function remuxArgs(inputWebm: string, outputWebm: string): string[] {
+  return [
+    '-hide_banner',
+    '-loglevel', 'error',
+    '-y',
+    '-fflags', '+genpts',
+    '-i', inputWebm,
+    '-map', '0',
+    '-c', 'copy',
+    '-f', 'webm',
+    outputWebm,
+  ];
+}
+
+export async function remuxWebm(inputWebm: string, outputWebm: string): Promise<void> {
+  await execFileAsync(ffmpegPath, remuxArgs(inputWebm, outputWebm), {
+    maxBuffer: 4 * 1024 * 1024,
+  });
+}
+
+/**
  * Extract the first video frame as a JPEG poster image.
  *
  * Called once after transcoding and cached on disk next to the MP4.

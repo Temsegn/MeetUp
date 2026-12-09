@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CloudUpload, ListFilter, Search } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { workspaceService } from '../../../services/workspace/workspace.service';
 import { UploadRecordingDialog } from '../components/UploadRecordingDialog';
 import { AppHeader } from '../components/AppHeader';
 import { RecordingStatCards } from '../components/RecordingStatCards';
@@ -34,6 +35,23 @@ export function RecordingsPage() {
   const [toast, setToast] = useState<string | null>(null);
 
   const { recordings: apiRecordings, stats: recordingStats, loading, remove, reload } = useRecordings();
+  // Over-quota workspaces still save recordings; nudge them to upgrade or clean up.
+  const [storage, setStorage] = useState<{ usedBytes: number; limitBytes: number } | null>(null);
+  const workspaceId = activeWorkspace?.workspaceId ?? null;
+  useEffect(() => {
+    if (!workspaceId) return;
+    let cancelled = false;
+    workspaceService
+      .getBillingPlan(workspaceId)
+      .then((res) => {
+        if (!cancelled) setStorage(res.usage?.recordingStorage ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId, apiRecordings.length]);
+  const overStorage = !!storage && storage.limitBytes > 0 && storage.usedBytes > storage.limitBytes;
   const [searchParams, setSearchParams] = useSearchParams();
   // Dashboard "Upload Recording" quick action deep-links with ?upload=1.
   const [uploadOpen, setUploadOpen] = useState(() => searchParams.get('upload') === '1');
@@ -125,6 +143,22 @@ export function RecordingsPage() {
         title="Recordings"
         subtitle="View, manage and share your meeting recordings."
       />
+
+      {overStorage && storage && (
+        <div className="flex flex-col gap-2 rounded-[3px] border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+          <span>
+            Your workspace is over its recording storage limit (
+            {(storage.usedBytes / 1024 ** 3).toFixed(1)} GB of {(storage.limitBytes / 1024 ** 3).toFixed(1)} GB).
+            New recordings are still saved — upgrade your plan or delete old recordings.
+          </span>
+          <Link
+            to="/app/billing"
+            className="shrink-0 rounded-[3px] bg-[#016BE6] px-3 py-1.5 text-center text-xs font-semibold text-white hover:bg-[#0158bd]"
+          >
+            Upgrade plan
+          </Link>
+        </div>
+      )}
 
       <UploadRecordingDialog
         open={uploadOpen}

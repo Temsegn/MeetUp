@@ -18,6 +18,8 @@ export type ChunkedUploadResult = {
   bytes: number;
   path: string;
   filename: string;
+  /** Set when the workspace is now over its recording storage limit. */
+  storageWarning?: { usedBytes: number; limitBytes: number; planKey: string } | null;
 };
 
 type Options = {

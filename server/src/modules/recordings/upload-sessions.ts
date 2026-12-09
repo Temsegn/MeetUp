@@ -9,7 +9,6 @@ import { storage } from '../../infrastructure/storage/local.storage';
 import { AppError, NotFoundError, ForbiddenError, ValidationError } from '../../shared/errors/AppError';
 import { logger } from '../../infrastructure/logging/logger';
 import { recordingsService } from './services/recordings.service';
-import { assertPlanLimit } from '../billing/plan-limits';
 
 /**
  * Chunked, resumable recording uploads.
@@ -85,11 +84,8 @@ export function createUploadSessionRouter(): Router {
       throw new AppError('Recording is too large to upload.', 'RECORDING_TOO_LARGE', 413);
     }
 
-    // Fail fast on the plan storage quota before any bytes are sent.
-    const headerWs = req.header('x-workspace-id')?.trim() || '';
-    if (headerWs && Number.isFinite(declared) && declared > 0) {
-      await assertPlanLimit(headerWs, 'recordingStorage', { adding: declared });
-    }
+    // No storage-quota rejection here: meeting recordings are always kept;
+    // saveComposite returns a storageWarning when the workspace is over.
 
     const uploadId = randomUUID();
     const p = paths(uploadId);
@@ -170,6 +166,7 @@ export function createUploadSessionRouter(): Router {
       storageKey: saved.storageKey,
       path: saved.storageKey,
       relativePath: saved.storageKey,
+      storageWarning: saved.storageWarning ?? null,
     });
   });
 
