@@ -39,9 +39,9 @@ export async function probeDurationSeconds(filePath: string): Promise<number> {
  *
  * - `-movflags +faststart` — index (moov) at the front: playback starts
  *   before the whole file is downloaded.
- * - 1280px max width, 25 fps, CRF 28, `main` profile, 1.2 Mbps peak — sized
- *   for meeting grids so files are ~half the old size at the same look.
- * - Keyframe every 2 s (`-g 50`, no scene-cut keyframes) — fast seeking.
+ * - 1280px max width, 15 fps, CRF 29, `main` profile, 0.75 Mbps peak — sized
+ *   for meeting grids so files stay small and stream on slow links.
+ * - Keyframe every 2 s (`-g 30` at 15 fps, no scene-cut keyframes) — fast seeking.
  * - Mono 64 kbps AAC — speech.
  * - `-threads 0` — use all cores.
  */
@@ -56,25 +56,27 @@ export async function convertToMp4(inputWebm: string, outputMp4: string): Promis
       '-i', inputWebm,
 
       // ── Video ──────────────────────────────────────────────────────────────
-      // Meeting grids are mostly static: 720p-class, 25 fps, CRF 28 looks
-      // the same as before at roughly half the bytes → faster download and
-      // smoother streaming on slow links. No `-tune zerolatency` (that is for
-      // live streams; it disables compression tools). `main` profile is
-      // supported by every current browser/phone and beats baseline by ~15%.
-      '-vf', "scale='min(1280,iw)':-2,fps=25",
+      // Meeting grids are mostly static: 1280px wide (shared screens stay
+      // readable) at 15 fps — talking heads and slides look the same as at
+      // 25 fps for ~40% fewer bytes, so downloads and playback start sooner
+      // on slow links. No `-tune zerolatency` (that is for live streams; it
+      // disables compression tools). `main` profile is supported by every
+      // current browser/phone and beats baseline by ~15%.
+      '-vf', "scale='min(1280,iw)':-2,fps=15",
       '-c:v', 'libx264',
       '-preset', 'veryfast',
-      '-crf', '28',
+      '-crf', '29',
       '-profile:v', 'main',
       '-level', '4.0',
       '-pix_fmt', 'yuv420p',
       // Keyframe every 2 s → fast, accurate seeking.
-      '-g', '50',
-      '-keyint_min', '25',
+      '-g', '30',
+      '-keyint_min', '15',
       '-sc_threshold', '0',
-      // Cap peak bitrate so playback never needs more than ~1.3 Mbps.
-      '-maxrate', '1200k',
-      '-bufsize', '2400k',
+      // Cap peak bitrate so playback never needs more than ~0.8 Mbps and
+      // keeps up on a ~1 Mbps connection.
+      '-maxrate', '750k',
+      '-bufsize', '1500k',
 
       // ── Audio ──────────────────────────────────────────────────────────────
       // Speech: mono 64 kbps AAC is clear and a third of the previous size.
