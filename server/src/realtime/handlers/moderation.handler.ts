@@ -206,8 +206,7 @@ export function registerModerationHandlers(io: SocketIOServer, socket: Socket): 
       }
       if (recording) {
         const startedAt = new Date().toISOString();
-        const changed = setBrowserRecording(roomId, {
-          socketId: socket.id,
+        const changed = setBrowserRecording(roomId, socket.id, {
           startedBy: user.userId,
           startedByName: user.name,
           startedAt,
@@ -220,7 +219,7 @@ export function registerModerationHandlers(io: SocketIOServer, socket: Socket): 
             startedAt,
           });
         }
-      } else if (setBrowserRecording(roomId, null)) {
+      } else if (setBrowserRecording(roomId, socket.id, null)) {
         socket.to(roomId).emit('recording-stopped', { roomId });
       }
       callback?.({ success: true });

@@ -19,18 +19,25 @@ export function getActiveBrowserRecording(roomId: string): BrowserRecordingState
   return active.get(roomId);
 }
 
-/** Returns true when the state actually changed (so the caller should broadcast). */
+/**
+ * Start (state) or stop (null) the room's browser recording on behalf of
+ * `socketId`. Returns true when the state actually changed, so the caller
+ * should broadcast. Only the tab that started a recording can stop it — a
+ * second tab of the same host account joining (and reporting "not
+ * recording") must not clear it for everyone.
+ */
 export function setBrowserRecording(
   roomId: string,
-  state: BrowserRecordingState | null,
+  socketId: string,
+  state: Omit<BrowserRecordingState, 'socketId'> | null,
 ): boolean {
   const current = active.get(roomId);
   if (state) {
-    if (current && current.socketId === state.socketId) return false;
-    active.set(roomId, state);
-    return !current;
+    if (current) return false;
+    active.set(roomId, { ...state, socketId });
+    return true;
   }
-  if (!current) return false;
+  if (!current || current.socketId !== socketId) return false;
   active.delete(roomId);
   return true;
 }

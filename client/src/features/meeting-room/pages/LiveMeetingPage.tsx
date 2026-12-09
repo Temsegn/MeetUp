@@ -1078,8 +1078,18 @@ export function LiveMeetingPage() {
 
   // Tell the room when the host's browser recorder starts/stops so every
   // participant is notified. Re-sent after a rejoin; the server ignores repeats.
+  const reportedRecordingRef = useRef<{ socket: unknown; recording: boolean } | null>(null);
   useEffect(() => {
     if (!socket || !joined || !isHost) return;
+    const last = reportedRecordingRef.current;
+    const sameSocket = last?.socket === socket;
+    // Only report a real start/stop from this tab. A fresh (re)join that
+    // isn't recording says nothing, so it can't clear another tab's recording.
+    if (sameSocket ? last.recording === isRecording : !isRecording) {
+      reportedRecordingRef.current = { socket, recording: isRecording };
+      return;
+    }
+    reportedRecordingRef.current = { socket, recording: isRecording };
     socket.emit('meeting-recording-state', { roomId, recording: isRecording }, () => {});
   }, [socket, joined, isHost, roomId, isRecording]);
 
