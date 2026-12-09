@@ -228,7 +228,7 @@ async function sendOneDelivery(
     isLive: meeting.status === 'live' || meeting.type === 'instant',
     kind: emailKind,
     logoUrl: ws?.logoUrl ?? null,
-    supportEmail: (ws?.email || '').trim() || 'support@samtal.cc',
+    supportEmail: inviteSupportEmail(ws?.email),
     joinUrl: personalJoinUrl,
     rsvp:
       emailKind === 'cancel'
@@ -528,4 +528,16 @@ export function buildMeetingIcsForDownload(meeting: IMeeting, organizer: {
     attendeeEmail: attendeeEmail || organizer.email,
     method,
   });
+}
+
+/**
+ * Support contact printed in invitations. Older workspaces may have saved the
+ * settings form's old placeholder (`hello@<slug>.samtal.com`) — a mailbox that
+ * doesn't exist — so ignore that and fall back to platform support.
+ */
+export function inviteSupportEmail(workspaceEmail: string | null | undefined): string {
+  const email = (workspaceEmail || '').trim().toLowerCase();
+  const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  if (!valid || /@[^@]+\.samtal\.com$/.test(email)) return 'support@samtal.cc';
+  return email;
 }

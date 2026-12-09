@@ -98,6 +98,8 @@ export const useMeeting = (
   const [peers,         setPeers]         = useState<PeerInfo[]>([]);
   const [remoteStreams, setRemoteStreams]  = useState<Map<string, PeerStreams>>(new Map());
   const [isRecording,   setIsRecording]   = useState(false);
+  const isRecordingRef = useRef(isRecording);
+  isRecordingRef.current = isRecording;
   /** When the room's recording began (ms epoch) — drives the REC timer for everyone. */
   const [recordingStartedAt, setRecordingStartedAt] = useState<number | null>(null);
   const [socket,        setSocket]        = useState<Socket | null>(null);
@@ -347,6 +349,14 @@ export const useMeeting = (
 
       sock.emit('get-recording-status', { roomId }, (res: any) => {
         if (res && !res.error) {
+          if (res.recording && !isRecordingRef.current) {
+            const by = typeof res.startedByName === 'string' ? res.startedByName.trim() : '';
+            addToast?.(
+              by
+                ? `This meeting is being recorded by ${by}`
+                : 'This meeting is being recorded',
+            );
+          }
           setIsRecording(!!res.recording);
           const started = res.recording && res.startedAt ? Date.parse(res.startedAt) : NaN;
           setRecordingStartedAt(res.recording ? (Number.isFinite(started) ? started : Date.now()) : null);

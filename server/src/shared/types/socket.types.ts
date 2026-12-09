@@ -298,6 +298,8 @@ export interface ChatMessagePayload {
   id:         string;
   roomId:     string;
   senderId:   string;
+  /** Meeting seat of the sender — distinguishes two tabs on the same account. */
+  senderParticipantId?: string;
   senderName: string;
   content:    string;
   createdAt:  number;

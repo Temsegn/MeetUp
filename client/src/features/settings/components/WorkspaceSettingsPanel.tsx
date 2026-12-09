@@ -124,7 +124,7 @@ export function WorkspaceSettingsPanel({ onViewAllMembers, onInviteMembers }: Pr
         if (cancelled) return;
         setName(ws.name);
         setSlug(ws.slug);
-        setEmail(ws.email || `hello@${ws.slug}.samtal.com`);
+        setEmail(ws.email || '');
         setLogoUrl(ws.logoUrl);
         setPendingLogo(undefined);
         setWaitingRoom(Boolean(ws.settings.waitingRoom));
@@ -205,7 +205,7 @@ export function WorkspaceSettingsPanel({ onViewAllMembers, onInviteMembers }: Pr
       const updated = await workspaceService.updateSettings(activeWorkspace.workspaceId, patch);
       setName(updated.name);
       setSlug(updated.slug);
-      setEmail(updated.email || `hello@${updated.slug}.samtal.com`);
+      setEmail(updated.email || '');
       setLogoUrl(updated.logoUrl);
       setPendingLogo(undefined);
       await refreshWorkspaces();
@@ -377,6 +377,9 @@ export function WorkspaceSettingsPanel({ onViewAllMembers, onInviteMembers }: Pr
                     className={INPUT}
                     placeholder="hello@company.com"
                   />
+                  <p className="mt-1 text-[11px] text-[#8A94A6]">
+                    Shown as the support contact in meeting invitations. Leave empty to use Samtal support.
+                  </p>
                 </div>
                 <div>
                   <FieldLabel htmlFor="ws-domain">Workspace Domain</FieldLabel>

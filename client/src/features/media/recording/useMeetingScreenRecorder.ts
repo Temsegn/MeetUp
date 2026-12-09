@@ -116,7 +116,7 @@ export function useMeetingScreenRecorder({
       });
       setIsRecording(true);
       setRecordingStartedAt(Date.now());
-      addToast?.('Recording…');
+      addToast?.('Recording started — everyone in the meeting has been notified');
     } catch (err) {
       recorderRef.current = null;
       setRecordingStartedAt(null);

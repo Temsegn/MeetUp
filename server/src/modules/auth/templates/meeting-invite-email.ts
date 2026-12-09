@@ -6,23 +6,67 @@ function escapeHtml(s: string): string {
   );
 }
 
-function formatWhen(
-  scheduledAt: Date | string | null | undefined,
-  timezone?: string | null,
-): string | null {
-  if (!scheduledAt) return null;
-  const d = new Date(scheduledAt);
-  if (Number.isNaN(d.getTime())) return null;
+function safeTimeZone(timezone?: string | null): string {
   const tz = (timezone && timezone.trim()) || 'Asia/Riyadh';
   try {
-    return d.toLocaleString('en-GB', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      timeZone: tz,
-    });
+    new Intl.DateTimeFormat('en-GB', { timeZone: tz });
+    return tz;
   } catch {
-    return d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+    return 'UTC';
   }
+}
+
+function validDate(v: Date | string | null | undefined): Date | null {
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function part(d: Date, tz: string, opts: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat('en-GB', { ...opts, timeZone: tz }).format(d);
+}
+
+/** "East Africa Time, GMT+3" — readable instead of the raw IANA id. */
+function zoneLabel(d: Date, tz: string): string {
+  const pick = (style: 'long' | 'shortOffset') =>
+    new Intl.DateTimeFormat('en-GB', { timeZone: tz, timeZoneName: style })
+      .formatToParts(d)
+      .find((p) => p.type === 'timeZoneName')?.value;
+  const long = pick('long');
+  const offset = pick('shortOffset');
+  if (long && offset && long !== offset) return `${long}, ${offset}`;
+  return long || offset || tz;
+}
+
+/**
+ * One readable line, e.g. "Wed, 9 Dec 2026 · 10:24 – 10:54 (East Africa Time, GMT+3)".
+ * Spans across days repeat the end date.
+ */
+function formatSchedule(
+  scheduledAt: Date | string | null | undefined,
+  endsAt: Date | string | null | undefined,
+  timezone?: string | null,
+): string | null {
+  const start = validDate(scheduledAt);
+  if (!start) return null;
+  const tz = safeTimeZone(timezone);
+  const dateOpts: Intl.DateTimeFormatOptions = {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  };
+  const timeOpts: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', hour12: false };
+  const startDate = part(start, tz, dateOpts);
+  const startTime = part(start, tz, timeOpts);
+  const end = validDate(endsAt);
+  let range = `${startDate} · ${startTime}`;
+  if (end && end > start) {
+    const endDate = part(end, tz, dateOpts);
+    const endTime = part(end, tz, timeOpts);
+    range += endDate === startDate ? ` – ${endTime}` : ` – ${endDate} · ${endTime}`;
+  }
+  return `${range} (${zoneLabel(start, tz)})`;
 }
 
 export type MeetingInviteEmailKind = 'invite' | 'update' | 'cancel';
@@ -50,12 +94,9 @@ export function meetingInviteEmail(input: {
   joinUrl?: string;
 }): { subject: string; text: string; html: string; joinUrl: string } {
   const joinUrl = input.joinUrl ?? `${env.FRONTEND_URL}/join/${encodeURIComponent(input.roomId)}`;
-  const tz = (input.timezone && input.timezone.trim()) || 'Asia/Riyadh';
-  const when = formatWhen(input.scheduledAt, tz);
-  const ends = formatWhen(input.endsAt, tz);
+  const when = formatSchedule(input.scheduledAt, input.endsAt, input.timezone);
   const company = input.companyName.trim() || 'a team';
   const kind = input.kind ?? 'invite';
-  const tzNote = ` (${tz})`;
   const support = (input.supportEmail?.trim() || 'support@samtal.cc').toLowerCase();
   // favicon.svg doesn't exist (broken image in every email); use the PNG mark.
   const logo = input.logoUrl?.trim() || `${env.FRONTEND_URL}/samtal-mark.png`;
@@ -92,13 +133,12 @@ export function meetingInviteEmail(input: {
     '',
     `Meeting: ${input.meetingTitle}`,
     `Host: ${input.hostName}`,
-    when ? `When: ${when}${tzNote}` : '',
-    ends ? `Ends: ${ends}${tzNote}` : '',
+    when ? `When: ${when}` : '',
     input.location?.trim() ? `Location: ${input.location.trim()}` : '',
     '',
     kind === 'cancel'
       ? `This cancellation is for ${input.inviteeEmail}.`
-      : `This invitation is for ${input.inviteeEmail}.`,
+      : `This invitation is for ${input.inviteeEmail} only. Please don't forward it — the links are personal.`,
     '',
     ...(kind !== 'cancel' && input.rsvp
       ? [
@@ -136,15 +176,7 @@ export function meetingInviteEmail(input: {
           when
             ? `<tr>
           <td style="padding:0 16px 14px;color:#64748b;font-size:12px;vertical-align:top">When</td>
-          <td style="padding:0 16px 14px;color:#0f172a;font-size:14px">${escapeHtml(when)}${escapeHtml(tzNote)}</td>
-        </tr>`
-            : ''
-        }
-        ${
-          ends
-            ? `<tr>
-          <td style="padding:0 16px 14px;color:#64748b;font-size:12px;vertical-align:top">Ends</td>
-          <td style="padding:0 16px 14px;color:#0f172a;font-size:14px">${escapeHtml(ends)}${escapeHtml(tzNote)}</td>
+          <td style="padding:0 16px 14px;color:#0f172a;font-size:14px">${escapeHtml(when)}</td>
         </tr>`
             : ''
         }
@@ -163,7 +195,8 @@ export function meetingInviteEmail(input: {
         This cancellation is for <strong>${escapeHtml(input.inviteeEmail)}</strong>.
       </p>`
           : `<p style="color:#475569;font-size:14px;line-height:1.55;margin:0 0 18px">
-        This invitation is for <strong>${escapeHtml(input.inviteeEmail)}</strong>.
+        This invitation is for <strong>${escapeHtml(input.inviteeEmail)}</strong> only.
+        Please don't forward it — the links are personal to you.
       </p>
       ${
         input.rsvp

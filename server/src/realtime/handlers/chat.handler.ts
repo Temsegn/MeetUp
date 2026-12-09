@@ -70,6 +70,8 @@ export const registerChatHandlers = (io: Server, socket: Socket) => {
       id:         randomUUID(),
       roomId,
       senderId:   user.userId,   // From JWT — never from client payload
+      senderParticipantId: (socket.data.currentRoom as { participantId?: string } | undefined)
+        ?.participantId,
       senderName: user.name,
       content,
       createdAt:  Date.now(),

@@ -1084,18 +1084,25 @@ export function LiveMeetingPage() {
   }, [socket, joined, isHost, roomId, isRecording]);
 
   // Unread badge on the Chat control while the panel is closed.
+  const participantIdRef = useRef(participantId);
+  participantIdRef.current = participantId;
   useEffect(() => {
-    if (!socket || !joined) return;
-    const onChatMessage = (msg: { senderId?: string }) => {
+    if (!socket) return;
+    const onChatMessage = (msg: { senderId?: string; senderParticipantId?: string }) => {
       if (showChatRef.current) return;
-      if (effectiveUserId && String(msg?.senderId) === String(effectiveUserId)) return;
+      // Skip only our own messages. Compare by meeting seat first so two tabs
+      // on the same account still notify each other.
+      const mine = msg?.senderParticipantId
+        ? msg.senderParticipantId === participantIdRef.current
+        : Boolean(effectiveUserId && String(msg?.senderId) === String(effectiveUserId));
+      if (mine) return;
       setUnreadChat((n) => n + 1);
     };
     socket.on('chat-message', onChatMessage);
     return () => {
       socket.off('chat-message', onChatMessage);
     };
-  }, [socket, joined, effectiveUserId]);
+  }, [socket, effectiveUserId]);
 
   useEffect(() => {
     if (showChat) setUnreadChat(0);
@@ -1999,13 +2006,13 @@ export function LiveMeetingPage() {
           <div
             key={t.id}
             role="status"
-            className="pointer-events-auto flex w-fit max-w-full items-center gap-2 rounded-md border border-[#016BE6] bg-white py-1.5 pl-3 pr-1 text-[13px] font-medium text-[#151D2B] shadow-[0_4px_16px_rgba(1,107,230,0.12)]"
+            className="pointer-events-auto flex w-fit max-w-full items-center gap-2 rounded-[3px] border border-[#016BE6] bg-white py-1.5 pl-3 pr-1 text-[13px] font-medium text-[#151D2B] shadow-[0_4px_16px_rgba(1,107,230,0.12)]"
           >
             <span className="min-w-0 break-words">{t.message}</span>
             <button
               type="button"
               onClick={() => dismissToast(t.id)}
-              className="flex size-6 shrink-0 items-center justify-center rounded text-[#016BE6] hover:bg-[#E8F1FF]"
+              className="flex size-6 shrink-0 items-center justify-center rounded-[2px] text-[#016BE6] hover:bg-[#E8F1FF]"
               aria-label="Dismiss notification"
             >
               <X className="size-3.5" strokeWidth={2.25} />
