@@ -13,6 +13,29 @@ export interface ChatMessage {
 
 type Sender = { userId: string; userName: string };
 
+/**
+ * Messages this browser tab sent recently. The server echoes every message
+ * back to the sender too; this lets the unread badge skip only this tab's own
+ * messages — independent of account (same account on two devices still
+ * notifies) and of server version.
+ */
+const sentByThisTab: Array<{ roomId: string; content: string; at: number }> = [];
+
+export function consumeOwnSentMessage(roomId: string, content: string): boolean {
+  const now = Date.now();
+  for (let i = sentByThisTab.length - 1; i >= 0; i--) {
+    if (now - sentByThisTab[i].at > 60_000) sentByThisTab.splice(i, 1);
+  }
+  const idx = sentByThisTab.findIndex((m) => m.roomId === roomId && m.content === content);
+  if (idx === -1) return false;
+  sentByThisTab.splice(idx, 1);
+  return true;
+}
+
+export function markSentByThisTab(roomId: string, content: string): void {
+  sentByThisTab.push({ roomId, content, at: Date.now() });
+}
+
 export const useChat = (roomId: string, _peerId: string, sender?: Sender) => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
 
@@ -62,6 +85,7 @@ export const useChat = (roomId: string, _peerId: string, sender?: Sender) => {
         createdAt: Date.now(),
       };
       setMessages((prev) => [...prev, optimistic]);
+      markSentByThisTab(roomId, trimmed);
       socket.emit('send-message', { roomId, content: trimmed });
     },
     [roomId, sender?.userId, sender?.userName],

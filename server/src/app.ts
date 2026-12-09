@@ -34,6 +34,11 @@ import { tokenService } from './modules/auth/services/token.service';
 import { authRepository } from './modules/auth/auth.repository';
 import type { AuthRequest } from './modules/auth/auth.types';
 
+/** When this API process started (see /health/live). */
+const PROCESS_STARTED_AT = new Date().toISOString();
+/** Bump when realtime behaviour changes, so a deploy can be verified from outside. */
+const SERVER_BUILD = 'meeting-notices-3';
+
 /** Direct socket peer is this host (container healthcheck, local scrapers). */
 function isLoopback(req: Request): boolean {
   const addr = req.socket.remoteAddress ?? '';
@@ -148,9 +153,17 @@ export const createApp = (): Express => {
 
   // ── Health endpoints ───────────────────────────────────────────────────────
 
-  /** Liveness — always 200 if process is alive */
+  /**
+   * Liveness — always 200 if process is alive. `startedAt` and `build` let an
+   * operator confirm a deploy actually restarted the API on new code.
+   */
   app.get('/health/live', (_req, res) => {
-    res.status(200).json({ status: 'alive', timestamp: new Date().toISOString() });
+    res.status(200).json({
+      status: 'alive',
+      timestamp: new Date().toISOString(),
+      startedAt: PROCESS_STARTED_AT,
+      build: SERVER_BUILD,
+    });
   });
 
   /** Readiness — checks MongoDB + mediasoup workers. Details only for operators. */

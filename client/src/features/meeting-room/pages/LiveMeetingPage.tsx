@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { MonitorUp, X } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
+import { consumeOwnSentMessage } from '../../collaboration/hooks/useChat';
 import { getAccessToken } from '../../../services/auth/auth.service';
 import { meetingsService, type Meeting } from '../../../services/meetings/meetings.service';
 import { useLiveMeetingShell } from '../../dashboard/layouts/LiveMeetingShellContext';
@@ -1090,29 +1091,54 @@ export function LiveMeetingPage() {
       return;
     }
     reportedRecordingRef.current = { socket, recording: isRecording };
-    socket.emit('meeting-recording-state', { roomId, recording: isRecording }, () => {});
-  }, [socket, joined, isHost, roomId, isRecording]);
+    // Tell the host if participants could not be notified (e.g. the API is
+    // still running an older build without this event).
+    let answered = false;
+    const timer = window.setTimeout(() => {
+      if (!answered) {
+        console.warn('[Recording] server did not acknowledge meeting-recording-state');
+        addToast('Participants could not be notified about the recording (server did not respond).');
+      }
+    }, 6000);
+    socket.emit(
+      'meeting-recording-state',
+      { roomId, recording: isRecording },
+      (res?: { success?: boolean; error?: string }) => {
+        answered = true;
+        window.clearTimeout(timer);
+        if (res?.error) {
+          console.warn('[Recording] notify failed', res.error);
+          addToast(`Participants could not be notified: ${res.error}`);
+        }
+      },
+    );
+  }, [socket, joined, isHost, roomId, isRecording, addToast]);
 
   // Unread badge on the Chat control while the panel is closed.
   const participantIdRef = useRef(participantId);
   participantIdRef.current = participantId;
   useEffect(() => {
     if (!socket) return;
-    const onChatMessage = (msg: { senderId?: string; senderParticipantId?: string }) => {
-      if (showChatRef.current) return;
-      // Skip only our own messages. Compare by meeting seat first so two tabs
-      // on the same account still notify each other.
-      const mine = msg?.senderParticipantId
-        ? msg.senderParticipantId === participantIdRef.current
-        : Boolean(effectiveUserId && String(msg?.senderId) === String(effectiveUserId));
-      if (mine) return;
+    const onChatMessage = (msg: {
+      roomId?: string;
+      content?: string;
+      senderParticipantId?: string;
+    }) => {
+      // Always consume our own echo, even with the panel open, so it can't
+      // be miscounted later.
+      const mine =
+        consumeOwnSentMessage(roomId, String(msg?.content ?? '').trim()) ||
+        Boolean(
+          msg?.senderParticipantId && msg.senderParticipantId === participantIdRef.current,
+        );
+      if (mine || showChatRef.current) return;
       setUnreadChat((n) => n + 1);
     };
     socket.on('chat-message', onChatMessage);
     return () => {
       socket.off('chat-message', onChatMessage);
     };
-  }, [socket, effectiveUserId]);
+  }, [socket, roomId]);
 
   useEffect(() => {
     if (showChat) setUnreadChat(0);
