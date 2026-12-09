@@ -20,6 +20,10 @@ export async function onParticipantJoin(opts: {
   roomId: string;
   userId: string;
   workspaceId?: string | null;
+  /** Stable per-person key (account id, or email for guests). */
+  identityKey?: string | null;
+  /** People in the media room right now, after this join (rejoins already replaced). */
+  liveCount?: number;
 }): Promise<{ sessionId: string | null }> {
   await promoteDueMeetings(opts.workspaceId ?? undefined);
   const meeting = await Meeting.findOne({ roomId: opts.roomId });
@@ -45,6 +49,18 @@ export async function onParticipantJoin(opts: {
       // Host always counts as at least 1; ensure legacy docs are patched
       if (!meeting.participantCount || meeting.participantCount < 1) meeting.participantCount = 1;
       if (!meeting.peakParticipants || meeting.peakParticipants < 1) meeting.peakParticipants = 1;
+      // Live/peak come from who is actually in the room — counting joins
+      // inflated them on every rejoin, refresh or reconnect.
+      if (opts.liveCount && opts.liveCount > 0) {
+        meeting.participantCount = opts.liveCount;
+        meeting.peakParticipants = Math.max(meeting.peakParticipants ?? 1, opts.liveCount);
+      }
+      if (opts.identityKey) {
+        const keys = new Set(meeting.attendeeKeys ?? []);
+        keys.add(opts.identityKey);
+        meeting.attendeeKeys = [...keys];
+        meeting.attendeeCount = keys.size;
+      }
       await meeting.save();
       if (becameLive) {
         void sendMeetingStartReminderForRoom(opts.roomId).catch((err) => {
@@ -71,19 +87,14 @@ export async function onParticipantJoin(opts: {
         peakParticipants: 0,
       });
     }
-    session.participantCount += 1;
+    session.participantCount =
+      opts.liveCount && opts.liveCount > 0 ? opts.liveCount : session.participantCount + 1;
     if (session.participantCount > session.peakParticipants) {
       session.peakParticipants = session.participantCount;
     }
     await session.save();
 
     if (meeting) {
-      const liveCount = Math.max(1, session.participantCount);
-      meeting.participantCount = liveCount;
-      if (liveCount > (meeting.peakParticipants ?? 1)) {
-        meeting.peakParticipants = liveCount;
-      }
-      await meeting.save();
       await markParticipantJoined({
         meetingId: String(meeting._id),
         workspaceId: opts.workspaceId,
@@ -109,11 +120,20 @@ export async function onParticipantLeave(opts: {
   joinedAt: Date;
   sessionId?: string | null;
   isLastPeer: boolean;
+  /** People still in the media room after this leave. */
+  remainingCount?: number;
 }): Promise<void> {
   try {
     const leftAt = new Date();
     const durationSeconds = Math.max(0, Math.floor((leftAt.getTime() - opts.joinedAt.getTime()) / 1000));
     const participantMinutes = Math.ceil(durationSeconds / 60);
+
+    if (typeof opts.remainingCount === 'number') {
+      await Meeting.updateOne(
+        { roomId: opts.roomId },
+        { $set: { participantCount: Math.max(1, opts.remainingCount) } },
+      ).catch(() => {});
+    }
 
     if (!opts.workspaceId) return;
 
@@ -143,7 +163,10 @@ export async function onParticipantLeave(opts: {
     if (opts.sessionId) {
       const session = await MeetingSession.findById(opts.sessionId);
       if (session) {
-        session.participantCount = Math.max(0, session.participantCount - 1);
+        session.participantCount =
+          typeof opts.remainingCount === 'number'
+            ? opts.remainingCount
+            : Math.max(0, session.participantCount - 1);
         // Closing the metering session when empty does not end the Meeting itself.
         if (opts.isLastPeer) {
           session.endedAt = leftAt;

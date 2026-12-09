@@ -1277,7 +1277,13 @@ async function _completeJoin(
   const workspaceId = userId.startsWith('guest_')
     ? null
     : await resolveWorkspaceId(userId);
-  const { sessionId } = await onParticipantJoin({ roomId, userId, workspaceId });
+  const { sessionId } = await onParticipantJoin({
+    roomId,
+    userId,
+    workspaceId,
+    identityKey,
+    liveCount: mediaEngine.getRoomParticipantCount(roomId),
+  });
   socket.data.currentRoom = {
     roomId,
     participantId,
@@ -1378,7 +1384,8 @@ export function _cleanupPeer(
   io.to(roomId).emit('peer-left', { participantId });
 
   if (joinedAt) {
-    const isLastPeer = mediaEngine.getRoomParticipantCount(roomId) === 0;
+    const remainingCount = mediaEngine.getRoomParticipantCount(roomId);
+    const isLastPeer = remainingCount === 0;
     void onParticipantLeave({
       roomId,
       userId: (socket.data.user as { userId: string }).userId,
@@ -1386,6 +1393,7 @@ export function _cleanupPeer(
       joinedAt,
       sessionId: sessionId ?? null,
       isLastPeer,
+      remainingCount,
     });
   }
 

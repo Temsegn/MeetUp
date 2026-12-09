@@ -18,6 +18,12 @@ export interface IMeeting extends Document {
   /** Unique-ish attendance: host counts as 1 from creation; rises as others join. */
   participantCount: number;
   peakParticipants: number;
+  /**
+   * Distinct people who actually joined (account id, or email for guests).
+   * Rejoins, refreshes and second devices of the same person count once.
+   */
+  attendeeKeys?: string[];
+  attendeeCount?: number;
   settings: {
     waitingRoom: boolean;
     autoRecord: boolean;
@@ -57,6 +63,8 @@ const meetingSchema = new Schema<IMeeting>(
     duration: { type: Number, default: 30 },
     participantCount: { type: Number, default: 1, min: 1 },
     peakParticipants: { type: Number, default: 1, min: 1 },
+    attendeeKeys: { type: [String], default: undefined },
+    attendeeCount: { type: Number, default: 0, min: 0 },
     settings: {
       waitingRoom: { type: Boolean, default: false },
       autoRecord: { type: Boolean, default: false },

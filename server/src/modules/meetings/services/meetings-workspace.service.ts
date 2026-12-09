@@ -15,7 +15,6 @@ import { hasMinRole } from '../../workspace/workspace.types';
 import { workspaceRepository } from '../../workspace/workspace.repository';
 import { logger } from '../../../infrastructure/logging/logger';
 import {
-  countMeetingParticipants,
   countMeetingParticipantsBulk,
   ensureHostParticipant,
   listMeetingParticipants,
@@ -222,10 +221,29 @@ export async function promoteDueMeetings(workspaceId?: string): Promise<void> {
   }
 }
 
+/**
+ * Once anyone has joined, the table shows who actually attended; before that,
+ * how many are invited. Invitees never inflate a finished meeting's count.
+ */
+function countsWithRoster(
+  m: { participantCount?: number; participants?: number; attendeeCount?: number },
+  registeredCount: number,
+): { participantCount: number; participants: number } {
+  const attended = Math.max(0, Number(m.attendeeCount ?? 0) || 0);
+  if (attended > 0) {
+    return { participantCount: Math.max(1, m.participantCount ?? 1), participants: attended };
+  }
+  return {
+    participantCount: Math.max(m.participantCount ?? 1, registeredCount),
+    participants: Math.max(m.participants ?? 1, registeredCount),
+  };
+}
+
 function toJson(m: MeetingDoc | null) {
   if (!m) return null;
   const peak = Math.max(1, Number(m.peakParticipants ?? m.participantCount ?? 1) || 1);
   const count = Math.max(1, Number(m.participantCount ?? 1) || 1);
+  const attendeeCount = Math.max(0, Number(m.attendeeCount ?? 0) || 0);
   const links = calendarLinksForMeeting(m);
   const start = m.scheduledAt ?? m.startedAt ?? null;
   const endsAt =
@@ -254,7 +272,9 @@ function toJson(m: MeetingDoc | null) {
     calendarSequence: Number(m.calendarSequence ?? 0),
     participantCount: count,
     peakParticipants: peak,
-    participants: peak,
+    attendeeCount,
+    // Meetings people have joined show distinct attendees; others the legacy peak.
+    participants: attendeeCount > 0 ? attendeeCount : peak,
     registeredParticipantCount: count,
     settings: m.settings,
     guestEmails: Array.isArray(m.guestEmails) ? m.guestEmails : [],
@@ -310,8 +330,7 @@ async function withRoster(m: MeetingJson | null): Promise<MeetingJson | null> {
   return {
     ...m,
     registeredParticipantCount: registeredCount,
-    participantCount: Math.max(m.participantCount ?? 1, registeredCount),
-    participants: Math.max(m.participants ?? 1, registeredCount),
+    ...countsWithRoster(m, registeredCount),
     participantList: roster,
   };
 }
@@ -418,8 +437,7 @@ async function attachParticipantLists(meetings: MeetingJson[]): Promise<MeetingJ
       ...m,
       participantList: fullRoster,
       registeredParticipantCount: registeredCount,
-      participantCount: Math.max(m.participantCount ?? 1, registeredCount),
-      participants: Math.max(m.participants ?? 1, registeredCount),
+      ...countsWithRoster(m, registeredCount),
     };
   });
 }
@@ -528,8 +546,7 @@ export async function listWorkspaceMeetings(opts: ListMeetingsOptions) {
           return {
             ...json,
             registeredParticipantCount: registeredCount,
-            participantCount: Math.max(json.participantCount ?? 1, registeredCount),
-            participants: Math.max(json.participants ?? 1, registeredCount),
+            ...countsWithRoster(json, registeredCount),
           };
         } catch (err) {
           logger.warn('Skipping meeting that could not be listed', {
@@ -918,12 +935,6 @@ export async function createWorkspaceMeeting(opts: CreateMeetingOptions) {
     });
   }
 
-  const registeredCount = await countMeetingParticipants(meetingId);
-  if (registeredCount > 1) {
-    m.participantCount = registeredCount;
-    m.peakParticipants = Math.max(m.peakParticipants ?? 1, registeredCount);
-    await m.save();
-  }
 
   // Calendar emails for guests + teammates + explicit invitees (anyone with an email).
   const hostUser = await User.findById(opts.userId).select('email').lean();
@@ -1152,12 +1163,6 @@ export async function registerForMeeting(
     userId,
   });
   if (!row) throw new ForbiddenError('You must be a workspace member to register.');
-  const registeredCount = await countMeetingParticipants(String(m._id));
-  if (registeredCount > (m.participantCount ?? 1)) {
-    m.participantCount = registeredCount;
-    m.peakParticipants = Math.max(m.peakParticipants ?? 1, registeredCount);
-    await m.save();
-  }
   return withInvitations(await withRoster(await attachHostAvatar(toJson(m as unknown as MeetingDoc))));
 }
 
@@ -1240,9 +1245,8 @@ export async function addMeetingInvites(
     m.guestEmails = [...existing].slice(0, 50);
   }
 
-  const registeredCount = await countMeetingParticipants(meetingId);
-  m.participantCount = Math.max(1, registeredCount);
-  m.peakParticipants = Math.max(m.peakParticipants ?? 1, registeredCount);
+  // Inviting people changes the roster, not attendance — live/peak counts
+  // come from who actually joins (see meetings.metering).
   if (!m.calendarUid) m.calendarUid = ensureCalendarUid(meetingId, m.calendarUid);
   await m.save();
 
@@ -1337,8 +1341,6 @@ export async function removeMeetingInvite(
     throw new ValidationError('Provide userId or guestEmail to remove.');
   }
 
-  const registeredCount = await countMeetingParticipants(meetingId);
-  m.participantCount = Math.max(1, registeredCount);
   await m.save();
 
   return withRoster(await attachHostAvatar(toJson(m as unknown as MeetingDoc)));
