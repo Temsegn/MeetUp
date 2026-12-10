@@ -7,7 +7,7 @@ import { consumeOwnSentMessage } from '../../collaboration/hooks/useChat';
 import { getAccessToken } from '../../../services/auth/auth.service';
 import { meetingsService, type Meeting } from '../../../services/meetings/meetings.service';
 import { useLiveMeetingShell } from '../../dashboard/layouts/LiveMeetingShellContext';
-import { useMeeting } from '../../meeting/hooks/useMeeting';
+import { useMeeting, type ToastOptions } from '../../meeting/hooks/useMeeting';
 import { recoveryBannerCopy } from '../../meeting/lib/connection-recovery';
 import {
   loadGuestDisplayName,
@@ -101,7 +101,9 @@ export function LiveMeetingPage() {
   const [whiteboardOpen, setWhiteboardOpen] = useState(false);
   const [chatDisabled, setChatDisabled] = useState(false);
   const [pendingRemoteShare, setPendingRemoteShare] = useState(false);
-  const [toasts, setToasts] = useState<{ id: string; message: string }[]>([]);
+  const [toasts, setToasts] = useState<
+    { id: string; message: string; key?: string; tone?: 'recording' }[]
+  >([]);
   const [leavePromptOpen, setLeavePromptOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmailDraft, setInviteEmailDraft] = useState('');
@@ -127,10 +129,20 @@ export function LiveMeetingPage() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const addToast = useCallback((message: string) => {
+  const addToast = useCallback((message: string, opts?: ToastOptions) => {
     const id = crypto.randomUUID();
-    setToasts((prev) => [...prev, { id, message }]);
-    window.setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3500);
+    const key = opts?.key;
+    setToasts((prev) => [
+      // A keyed toast replaces the earlier one with the same key (e.g. the recording notice).
+      ...(key ? prev.filter((t) => t.key !== key) : prev),
+      { id, message, key, tone: opts?.tone },
+    ]);
+    if (!opts?.sticky) {
+      window.setTimeout(
+        () => setToasts((prev) => prev.filter((t) => t.id !== id)),
+        opts?.durationMs ?? 3500,
+      );
+    }
   }, []);
 
   useEffect(() => {
@@ -1074,6 +1086,15 @@ export function LiveMeetingPage() {
       ? roomRecordingStartedAt
       : null;
   const showRecordingBadge = isRecording || roomRecording;
+
+  // The "being recorded" notice is sticky; drop it whenever the room stops recording
+  // (covers a stop event missed during a reconnect).
+  useEffect(() => {
+    if (showRecordingBadge) return;
+    setToasts((prev) =>
+      prev.some((t) => t.tone === 'recording') ? prev.filter((t) => t.tone !== 'recording') : prev,
+    );
+  }, [showRecordingBadge]);
 
   useEffect(() => {
     if (!effectiveRecordingStartedAt) return;
@@ -2058,6 +2079,12 @@ export function LiveMeetingPage() {
             role="status"
             className="pointer-events-auto flex w-fit max-w-full items-center gap-2 rounded-[3px] border border-[#016BE6] bg-white py-1.5 pl-3 pr-1 text-[13px] font-medium text-[#151D2B] shadow-[0_4px_16px_rgba(1,107,230,0.12)]"
           >
+            {t.tone === 'recording' ? (
+              <span className="relative flex size-2.5 shrink-0" aria-hidden>
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#DC2626] opacity-60" />
+                <span className="relative inline-flex size-2.5 rounded-full bg-[#DC2626]" />
+              </span>
+            ) : null}
             <span className="min-w-0 break-words">{t.message}</span>
             <button
               type="button"

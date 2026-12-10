@@ -80,12 +80,20 @@ export type MeetingConnectionState =
   | 'reconnecting'
   | 'failed';
 
+/** Toast options: `key` replaces an earlier toast with the same key; `sticky` stays until dismissed. */
+export type ToastOptions = { key?: string; sticky?: boolean; durationMs?: number; tone?: 'recording' };
+type ToastFn = (msg: string, opts?: ToastOptions) => void;
+
+/** The recording notice stays on screen while recording is on, so nobody misses it. */
+const RECORDING_ON: ToastOptions = { key: 'recording', sticky: true, tone: 'recording' };
+const RECORDING_OFF: ToastOptions = { key: 'recording', durationMs: 8000 };
+
 export const useMeeting = (
   roomId: string,
   token: string,
   displayName: string,
   _userId: string | undefined,
-  addToast?: (msg: string) => void,
+  addToast?: ToastFn,
 ) => {
   const [joined,        setJoined]        = useState(false);
   const [waiting,       setWaiting]       = useState(false);
@@ -356,6 +364,7 @@ export const useMeeting = (
               by
                 ? `This meeting is being recorded by ${by}`
                 : 'This meeting is being recorded',
+              RECORDING_ON,
             );
           }
           setIsRecording(!!res.recording);
@@ -878,7 +887,7 @@ export const useMeeting = (
 function _attachMediaListeners(
   socket: Socket,
   session: MediaSession,
-  addToast: ((msg: string) => void) | undefined,
+  addToast: ToastFn | undefined,
   setPeers: React.Dispatch<React.SetStateAction<PeerInfo[]>>,
   setRemoteStreams: React.Dispatch<React.SetStateAction<Map<string, PeerStreams>>>,
   setIsRecording: React.Dispatch<React.SetStateAction<boolean>>,
@@ -1199,8 +1208,10 @@ function _attachMediaListeners(
       setIsRecording(true);
       setRecordingStartedAt(Number.isFinite(started) ? started : Date.now());
       const by = payload?.startedByName?.trim();
+      console.info('[Meeting] recording-started received');
       addToast?.(
-        by ? `${by} started recording this meeting` : 'This meeting is being recorded',
+        by ? `${by} started recording — this meeting is being recorded` : 'This meeting is being recorded',
+        RECORDING_ON,
       );
     },
   );
@@ -1208,7 +1219,8 @@ function _attachMediaListeners(
   socket.on('recording-stopped', () => {
     setIsRecording(false);
     setRecordingStartedAt(null);
-    addToast?.('Recording stopped');
+    console.info('[Meeting] recording-stopped received');
+    addToast?.('Recording stopped — this meeting is no longer being recorded', RECORDING_OFF);
   });
 }
 
