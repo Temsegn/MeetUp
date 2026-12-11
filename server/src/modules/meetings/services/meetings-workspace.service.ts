@@ -86,6 +86,10 @@ function endOfLocalDay(d: Date): Date {
   return x;
 }
 
+function isBareDate(raw?: string | null): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(raw ?? '').trim());
+}
+
 /** Parse YYYY-MM-DD or ISO into a Date; returns null if invalid. */
 function parseDateInput(raw?: string | null): Date | null {
   if (!raw || !String(raw).trim()) return null;
@@ -130,9 +134,12 @@ function resolveListDateRange(opts: {
   }
   const fromRaw = parseDateInput(opts.from);
   const toRaw = parseDateInput(opts.to);
+  // An exact timestamp (the browser's own local midnight, as ISO) is used as-is:
+  // rounding it to the *server's* day shifted "Today" by the viewer's UTC offset.
+  // A bare YYYY-MM-DD keeps the old whole-day behaviour.
   return {
-    from: fromRaw ? startOfLocalDay(fromRaw) : undefined,
-    to: toRaw ? endOfLocalDay(toRaw) : undefined,
+    from: fromRaw ? (isBareDate(opts.from) ? startOfLocalDay(fromRaw) : fromRaw) : undefined,
+    to: toRaw ? (isBareDate(opts.to) ? endOfLocalDay(toRaw) : toRaw) : undefined,
   };
 }
 

@@ -291,11 +291,23 @@ export function meetingRangeQuery(filters: MeetingListFilters): {
   days?: number | null;
   date?: string;
 } {
-  const toYmd = (d: Date) => {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
+  // Send exact instants for the viewer's own local day boundaries. A bare
+  // YYYY-MM-DD was read in the server's time zone (UTC), so "Today" missed
+  // meetings for anyone not on UTC.
+  const startOfDay = (d: Date) => {
+    const x = new Date(d);
+    x.setHours(0, 0, 0, 0);
+    return x.toISOString();
+  };
+  const endOfDay = (d: Date) => {
+    const x = new Date(d);
+    x.setHours(23, 59, 59, 999);
+    return x.toISOString();
+  };
+  /** YYYY-MM-DD from a date input, as a local date (not UTC). */
+  const fromYmd = (ymd: string) => {
+    const [y, m, d] = ymd.split('-').map(Number);
+    return new Date(y, (m || 1) - 1, d || 1);
   };
 
   if (filters.dateRange === 'all') {
@@ -304,15 +316,15 @@ export function meetingRangeQuery(filters: MeetingListFilters): {
 
   if (filters.dateRange === 'custom') {
     return {
-      from: filters.dateFrom || undefined,
-      to: filters.dateTo || undefined,
+      from: filters.dateFrom ? startOfDay(fromYmd(filters.dateFrom)) : undefined,
+      to: filters.dateTo ? endOfDay(fromYmd(filters.dateTo)) : undefined,
       days: null,
     };
   }
 
   if (filters.dateRange === 'today') {
-    const today = toYmd(new Date());
-    return { from: today, to: today, days: 1 };
+    const now = new Date();
+    return { from: startOfDay(now), to: endOfDay(now), days: 1 };
   }
 
   const days =
@@ -320,7 +332,7 @@ export function meetingRangeQuery(filters: MeetingListFilters): {
   const end = new Date();
   const start = new Date();
   start.setDate(start.getDate() - (days! - 1));
-  return { from: toYmd(start), to: toYmd(end), days };
+  return { from: startOfDay(start), to: endOfDay(end), days };
 }
 
 const STATUS_ORDER: Record<MeetingStatus, number> = {
