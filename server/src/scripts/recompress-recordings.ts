@@ -10,8 +10,9 @@
  *   --limit <n>      at most this many recordings (default: all)
  *   --id <recordingId>  just one recording
  *
- * Each file is re-encoded with the current settings and replaced only if the
- * result is at least 10% smaller. Runs one at a time (CPU-heavy) — run it
+ * Any recording still stored as WebM is converted to MP4 (so downloads open in
+ * every player). An MP4 is re-encoded with the current settings and replaced
+ * only if the result is at least 10% smaller. Runs one at a time (CPU-heavy) — run it
  * outside busy meeting hours.
  */
 import { connectDB, disconnectDB } from '../database/db';
@@ -34,22 +35,32 @@ async function main() {
   await connectDB();
   const filter: Record<string, unknown> = one
     ? { recordingId: one }
-    : { status: 'ready', optimizedAt: null, bytes: { $gte: minBytes } };
+    : {
+        status: 'ready',
+        $or: [
+          // Any WebM left over is converted to MP4, whatever its size.
+          { mimeType: { $ne: 'video/mp4' } },
+          { optimizedAt: null, bytes: { $gte: minBytes } },
+        ],
+      };
   let query = Recording.find(filter).sort({ bytes: -1 }).select('_id recordingId title bytes');
   if (limit > 0) query = query.limit(limit);
   const rows = await query.lean();
 
   console.log(`${rows.length} recording(s) to check${dryRun ? ' (dry run — nothing will change)' : ''}\n`);
   let saved = 0;
+  let converted = 0;
   for (const r of rows) {
     const started = Date.now();
     const res = await recordingsService.recompressRecording(String(r._id), { dryRun });
     const secs = Math.round((Date.now() - started) / 1000);
     const delta = res.after ? ` → ${mb(res.after)}` : '';
-    console.log(`${res.status.padEnd(7)} ${r.title} (${r.recordingId}): ${mb(res.before)}${delta}  [${secs}s]`);
+    console.log(`${res.status.padEnd(9)} ${r.title} (${r.recordingId}): ${mb(res.before)}${delta}  [${secs}s]`);
     if (res.status === 'smaller') saved += res.before - res.after;
+    if (res.status === 'converted') converted++;
   }
   console.log(`\n${dryRun ? 'Would save' : 'Saved'} ${mb(saved)} in total.`);
+  console.log(`${dryRun ? 'Would convert' : 'Converted'} ${converted} WebM recording(s) to MP4.`);
   await disconnectDB();
   process.exit(0);
 }

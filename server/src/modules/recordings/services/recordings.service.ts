@@ -51,14 +51,6 @@ export function computeStorageWarning(
   return { usedBytes: used, limitBytes: ent.recordingStorageBytes, planKey: ent.effectivePlanKey };
 }
 
-/**
- * Keep the WebM when the MP4 would be more than 25% larger. Small growth is
- * accepted: MP4 plays in more places (older Safari, desktop players).
- */
-export function shouldKeepWebm(webmBytes: number, mp4Bytes: number): boolean {
-  return webmBytes > 0 && mp4Bytes > webmBytes * 1.25;
-}
-
 const MP4_NAME = 'meeting-composite.mp4';
 const WEBM_NAME = 'meeting-composite.webm';
 
@@ -141,26 +133,9 @@ export function createRecordingsService(deps: RecordingServiceDeps = defaultDeps
     }
 
     const bytes = await deps.files.size(mp4Path);
-    const webmBytes = await deps.files.size(webmPath).catch(() => 0);
     const posterPath = deps.files.pathFor(`${dirOf(webmKey)}/poster.jpg`);
 
-    // Fast-moving content can make the MP4 bigger than the browser's WebM.
-    // A bigger file only means slower downloads, so keep the (already
-    // playable) WebM in that case.
-    if (shouldKeepWebm(webmBytes, bytes)) {
-      await deps.files.delete(mp4Key).catch(() => {});
-      void extractPosterFrame(webmPath, posterPath).catch(() => {});
-      rec.status = 'ready';
-      rec.optimizedAt = new Date();
-      await rec.save();
-      logger.info('Meeting recording kept as WebM (MP4 was larger)', {
-        recordingId: rec.recordingId,
-        webmBytes,
-        mp4Bytes: bytes,
-      });
-      return;
-    }
-
+    // Always finish as MP4 so downloads open in every player.
     const durationSeconds = await probeDurationSeconds(mp4Path).catch(() => 0);
     void extractPosterFrame(mp4Path, posterPath).catch(() => {});
 
@@ -375,8 +350,9 @@ export function createRecordingsService(deps: RecordingServiceDeps = defaultDeps
     },
 
     /**
-     * Re-encode an existing recording with the current settings and keep the
-     * result only if it is clearly smaller (at least 10%). Used by the
+     * Re-encode an existing recording with the current settings. A WebM is
+     * always converted to MP4; an MP4 is replaced only if the result is
+     * clearly smaller (at least 10%). Used by the
      * one-time `recompress-recordings` script for recordings made before the
      * size improvements. Never deletes the original before the new file is
      * in place.
@@ -384,7 +360,9 @@ export function createRecordingsService(deps: RecordingServiceDeps = defaultDeps
     async recompressRecording(
       recordingDbId: string,
       opts: { dryRun?: boolean } = {},
-    ): Promise<{ status: 'smaller' | 'kept' | 'skipped' | 'failed'; before: number; after: number }> {
+    ): Promise<{
+      status: 'smaller' | 'converted' | 'kept' | 'skipped' | 'failed';
+      before: number; after: number }> {
       const rec = await Recording.findById(recordingDbId);
       if (!rec || rec.status !== 'ready') return { status: 'skipped', before: 0, after: 0 };
       const key = relativeKeyOf(rec.storageKey);
@@ -405,13 +383,17 @@ export function createRecordingsService(deps: RecordingServiceDeps = defaultDeps
         return { status: 'failed', before, after: 0 };
       }
       const after = await deps.files.size(tmpPath).catch(() => 0);
-      if (!after || after > before * 0.9 || opts.dryRun) {
+      // A WebM always becomes MP4 (plays in every player once downloaded);
+      // an existing MP4 is only replaced when clearly smaller.
+      const isWebm = rec.mimeType !== 'video/mp4';
+      const worthIt = !!after && (isWebm || after <= before * 0.9);
+      if (!worthIt || opts.dryRun) {
         await deps.files.delete(tmpKey).catch(() => {});
         if (!opts.dryRun) {
           rec.optimizedAt = new Date();
           await rec.save();
         }
-        return { status: after && after <= before * 0.9 ? 'smaller' : 'kept', before, after };
+        return { status: worthIt ? (isWebm ? 'converted' : 'smaller') : 'kept', before, after };
       }
 
       const mp4Key = `${dirOf(key)}/${MP4_NAME}`;
@@ -427,7 +409,7 @@ export function createRecordingsService(deps: RecordingServiceDeps = defaultDeps
       rec.optimizedAt = new Date();
       await rec.save();
       if (oldKey !== mp4Key) await deps.files.delete(oldKey).catch(() => {});
-      return { status: 'smaller', before, after };
+      return { status: isWebm ? 'converted' : 'smaller', before, after };
     },
   };
 }
