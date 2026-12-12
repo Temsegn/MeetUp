@@ -39,7 +39,7 @@ export async function probeDurationSeconds(filePath: string): Promise<number> {
  *
  * - `-movflags +faststart` — index (moov) at the front: playback starts
  *   before the whole file is downloaded.
- * - 1280px max width, 15 fps, CRF 29, `main` profile, 0.75 Mbps peak — sized
+ * - 1280px max width, 15 fps, CRF 29, preset medium, `main` profile, 0.75 Mbps peak — sized
  *   for meeting grids so files stay small and stream on slow links.
  * - Keyframe every 2 s (`-g 30` at 15 fps, no scene-cut keyframes) — fast seeking.
  * - Mono 64 kbps AAC — speech.
@@ -64,7 +64,9 @@ export async function convertToMp4(inputWebm: string, outputMp4: string): Promis
       // current browser/phone and beats baseline by ~15%.
       '-vf', "scale='min(1280,iw)':-2,fps=15",
       '-c:v', 'libx264',
-      '-preset', 'veryfast',
+      // 'medium' makes files ~15-20% smaller than 'veryfast'. It is slower, but
+      // the recording is already playable (quick remux) while this runs.
+      '-preset', 'medium',
       '-crf', '29',
       '-profile:v', 'main',
       '-level', '4.0',

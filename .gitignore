@@ -44,3 +44,6 @@ graphify-out/
 .~lock.*#
 ~$*
 *.docx
+
+# e2e test seed output (local tokens)
+e2e/.seed.json

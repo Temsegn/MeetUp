@@ -93,7 +93,9 @@ export class MeetingScreenRecorder {
     const rect = opts.stageEl.getBoundingClientRect();
     const w = Math.max(2, Math.floor(rect.width));
     const h = Math.max(2, Math.floor(rect.height));
-    const scale = Math.min(1, 1920 / w, 1080 / h);
+    // 720p cap: the server stores recordings at 1280px wide anyway, so a
+    // 1080p canvas only made the upload bigger and slower.
+    const scale = Math.min(1, 1280 / w, 720 / h);
     let cw = Math.max(2, Math.floor(w * scale));
     let ch = Math.max(2, Math.floor(h * scale));
     if (cw % 2) cw += 1;
@@ -199,7 +201,9 @@ export class MeetingScreenRecorder {
     const rect = stageEl.getBoundingClientRect();
     const w = Math.max(2, Math.floor(rect.width));
     const h = Math.max(2, Math.floor(rect.height));
-    const scale = Math.min(1, 1920 / w, 1080 / h);
+    // 720p cap: the server stores recordings at 1280px wide anyway, so a
+    // 1080p canvas only made the upload bigger and slower.
+    const scale = Math.min(1, 1280 / w, 720 / h);
     let cw = Math.max(2, Math.floor(w * scale));
     let ch = Math.max(2, Math.floor(h * scale));
     if (cw % 2) cw += 1;

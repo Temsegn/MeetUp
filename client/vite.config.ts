@@ -69,5 +69,23 @@ export default defineConfig(({ mode }) => {
       // Allow access from other devices on the network (for mobile testing)
       host: true,
     },
+    build: {
+      rollupOptions: {
+        output: {
+          // Libraries that rarely change get their own long-cached files, so a
+          // deploy only makes browsers re-download the app's own code.
+          manualChunks(id) {
+            if (!id.includes('/node_modules/')) return undefined
+            if (/\/node_modules\/(react|react-dom|scheduler|react-router|react-router-dom|@remix-run)\//.test(id)) {
+              return 'vendor-react'
+            }
+            if (/\/node_modules\/(socket\.io-client|engine\.io-client|engine\.io-parser|socket\.io-parser|@socket\.io)\//.test(id)) {
+              return 'vendor-socket'
+            }
+            return undefined
+          },
+        },
+      },
+    },
   }
 })

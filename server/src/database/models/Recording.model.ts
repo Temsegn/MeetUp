@@ -27,6 +27,8 @@ export interface IRecording extends Document {
   sharedBy: mongoose.Types.ObjectId;
   participants: IRecordingParticipant[];
   status: RecordingStatus;
+  /** Set once the background MP4 step (or a recompress pass) has finished with this file. */
+  optimizedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -60,6 +62,7 @@ const recordingSchema = new Schema<IRecording>(
       },
     ],
     status: { type: String, enum: ['processing', 'ready', 'failed'], default: 'ready' },
+    optimizedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

@@ -122,7 +122,7 @@ function toIso(value: Date | string | null | undefined): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-function resolveListDateRange(opts: {
+export function resolveListDateRange(opts: {
   date?: string;
   from?: string;
   to?: string;

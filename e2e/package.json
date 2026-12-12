@@ -1,0 +1,12 @@
+{
+  "name": "samtal-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Browser tests for meeting chat badges and recording notices (see README.md)",
+  "scripts": {
+    "test": "node meeting-notices.mjs"
+  },
+  "dependencies": {
+    "puppeteer-core": "^24.0.0"
+  }
+}

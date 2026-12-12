@@ -300,6 +300,7 @@ export function BillingPage() {
                   used={limits.recordingStorage.usedBytes}
                   limit={limits.recordingStorage.limitBytes}
                   format={formatGb}
+                  overNote="New recordings are still saved. Upgrade your plan or delete old recordings."
                 />
               </div>
               {limits.minutes.hardCap ? (
@@ -455,18 +456,24 @@ function Meter({
   used,
   limit,
   format,
+  overNote,
 }: {
   label: string;
   used: number;
   limit: number;
   format: (n: number) => string;
+  /** Extra line shown when usage is over the limit. */
+  overNote?: string;
 }) {
   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 100;
+  const over = limit > 0 && used > limit;
   const tone = pct >= 100 ? 'bg-[#DC2626]' : pct >= 80 ? 'bg-[#D97706]' : 'bg-[#016BE6]';
   return (
-    <div className="rounded-lg border border-[#F1F4F8] bg-[#F8FAFC] px-3 py-2.5">
+    <div
+      className={`rounded-lg border px-3 py-2.5 ${over ? 'border-[#FCA5A5] bg-[#FEF2F2]' : 'border-[#F1F4F8] bg-[#F8FAFC]'}`}
+    >
       <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8A94A6]">{label}</p>
-      <p className="mt-1 text-[14px] font-bold text-[#151D2B]">
+      <p className={`mt-1 text-[14px] font-bold ${over ? 'text-[#B91C1C]' : 'text-[#151D2B]'}`}>
         {format(used)} <span className="text-[12px] font-medium text-[#6F7B8C]">/ {format(limit)}</span>
       </p>
       <div
@@ -479,6 +486,11 @@ function Meter({
       >
         <div className={`h-full rounded-full ${tone}`} style={{ width: `${pct}%` }} />
       </div>
+      {over ? (
+        <p className="mt-1.5 text-[11px] font-medium text-[#B91C1C]">
+          Over limit by {format(used - limit)}.{overNote ? ` ${overNote}` : ''}
+        </p>
+      ) : null}
     </div>
   );
 }
