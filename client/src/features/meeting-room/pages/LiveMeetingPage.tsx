@@ -17,6 +17,7 @@ import {
 import { setLiveMeetingPresence } from '../../meeting/lib/live-meeting-presence';
 import { useLocalMedia } from '../../media/hooks/useLocalMedia';
 import { useBackgroundEffect } from '../../media/hooks/useBackgroundEffect';
+import { useActiveSpeakers } from '../../media/hooks/useActiveSpeakers';
 import { useReactions } from '../../collaboration/hooks/useReactions';
 import { ReactionOverlay } from '../../collaboration/components/ReactionOverlay/ReactionOverlay';
 import { useMeetingScreenRecorder } from '../../media/recording/useMeetingScreenRecorder';
@@ -1003,6 +1004,20 @@ export function LiveMeetingPage() {
     [remoteControl, isHostViewer, socket, roomId, addToast],
   );
 
+  // Speaking ring: measured from each person's audio (mic for you, received
+  // audio for everyone else). Muted tracks are silent, so they never light up.
+  const speakerSources = useMemo(
+    () => [
+      { id: participantId || 'local', stream: localStream },
+      ...peers.map((p) => ({
+        id: p.id,
+        stream: p.isReconnecting ? null : remoteStreams.get(p.id)?.audio ?? null,
+      })),
+    ],
+    [participantId, localStream, peers, remoteStreams],
+  );
+  const speakingIds = useActiveSpeakers(speakerSources);
+
   const tiles: LiveParticipant[] = useMemo(() => {
     const local: LiveParticipant = {
       id: participantId || 'local',
@@ -1012,6 +1027,7 @@ export function LiveMeetingPage() {
       isMuted,
       isCameraOff: screenStream ? false : isCameraOff,
       isHandRaised: raisedHands.has(participantId),
+      isSpeaking: !isMuted && speakingIds.has(participantId || 'local'),
       avatarUrl: user?.avatarUrl ?? null,
       avatarColor: user?.avatarColor ?? null,
       isScreenShare: !!screenStream,
@@ -1041,6 +1057,7 @@ export function LiveMeetingPage() {
         isMuted: p.isReconnecting ? true : p.isMuted === true,
         isCameraOff: p.isReconnecting ? true : resolvedCameraOff,
         isHandRaised: raisedHands.has(p.id),
+        isSpeaking: !p.isReconnecting && p.isMuted !== true && speakingIds.has(p.id),
         isReconnecting: Boolean(p.isReconnecting),
         avatarUrl: p.avatarUrl,
         avatarColor: p.avatarColor,
@@ -1048,7 +1065,7 @@ export function LiveMeetingPage() {
       };
     });
     return [local, ...remotes];
-  }, [participantId, effectiveName, user?.avatarUrl, user?.avatarColor, cameraStream, screenStream, isMuted, isCameraOff, peers, remoteStreams, raisedHands]);
+  }, [participantId, effectiveName, user?.avatarUrl, user?.avatarColor, cameraStream, screenStream, isMuted, isCameraOff, peers, remoteStreams, raisedHands, speakingIds]);
 
   const panelPeople = useMemo(
     () =>

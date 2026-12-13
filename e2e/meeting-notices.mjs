@@ -94,6 +94,26 @@ try {
   await host.evaluate(() => { if (document.body.innerText.includes('Participants (')) document.querySelector('button[aria-label^="Participants"]')?.click(); });
   await wait(1500);
 
+  // ── Speaking ring (Chrome's fake mic beeps) ─────────────────────────────
+  const speaking = (p, local) => p.evaluate((l) =>
+    [...document.querySelectorAll(`[data-meeting-tile][data-meeting-local="${l}"]`)]
+      .some((t) => t.getAttribute('data-meeting-speaking') === '1'), local);
+  const unmute = (p) => p.evaluate(() => {
+    const b = [...document.querySelectorAll('button[aria-label]')]
+      .find((x) => /^unmute/i.test(x.getAttribute('aria-label') ?? '') && x.offsetParent);
+    b?.click();
+  });
+  await unmute(host);
+  await unmute(guest);
+  check('host sees own tile light up when speaking', await waitFor(() => speaking(host, '1'), 10000));
+  check('host sees guest tile light up when guest speaks', await waitFor(() => speaking(host, '0'), 10000));
+  check('guest sees host tile light up when host speaks', await waitFor(() => speaking(guest, '0'), 10000));
+  await host.evaluate(() => [...document.querySelectorAll('button[aria-label="Microphone"]')].find((x) => x.offsetParent)?.click());
+  check('muting turns the ring off for others',
+    await waitFor(async () => !(await speaking(guest, '0')), 10000));
+  await host.evaluate(() => [...document.querySelectorAll('button[aria-label="Microphone"]')].find((x) => x.offsetParent)?.click());
+  await wait(1000);
+
   // ── Chat: guest → host badge ─────────────────────────────────────────────
   await guest.evaluate(() => [...document.querySelectorAll('button[aria-label^="Chat"]')].find((x) => x.offsetParent)?.click());
   await wait(800);
