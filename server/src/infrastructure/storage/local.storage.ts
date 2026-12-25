@@ -10,6 +10,33 @@ function sanitizeSegment(value: string): string {
   return value.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
 }
 
+let warnedRelativeRecordingsDir = false;
+
+/**
+ * Optional RECORDINGS_DIR override. In production a RELATIVE path (e.g. the
+ * old `./recordings` from .env.example) points inside the container, which
+ * is wiped on every redeploy — recordings would vanish while their database
+ * rows stay. So in production only absolute paths are honoured; otherwise
+ * recordings go to {STORAGE_DIR}/recordings on the persistent volume.
+ */
+export function recordingsDirOverride(
+  value = env.RECORDINGS_DIR,
+  nodeEnv = env.NODE_ENV,
+): string | null {
+  const v = value?.trim();
+  if (!v) return null;
+  if (nodeEnv === 'production' && !path.isAbsolute(v)) {
+    if (!warnedRelativeRecordingsDir) {
+      warnedRelativeRecordingsDir = true;
+      console.warn(
+        `[storage] Ignoring RECORDINGS_DIR=${v} (relative paths are lost on redeploy); using STORAGE_DIR/recordings instead.`,
+      );
+    }
+    return null;
+  }
+  return path.resolve(v);
+}
+
 export class LocalStorage implements StoragePort {
   private readonly root: string;
 
@@ -18,8 +45,9 @@ export class LocalStorage implements StoragePort {
   }
 
   dir(bucket: StorageBucket): string {
-    if (bucket === 'recordings' && env.RECORDINGS_DIR) {
-      return path.resolve(env.RECORDINGS_DIR);
+    if (bucket === 'recordings') {
+      const custom = recordingsDirOverride();
+      if (custom) return custom;
     }
     return path.join(this.root, bucket);
   }
