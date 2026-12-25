@@ -36,8 +36,8 @@ export const ProductShowcase: React.FC = () => (
 
     <div className="relative h-full min-h-0 overflow-y-auto">
     <div className="flex min-h-full flex-col items-center px-10 py-8 xl:px-14 xl:py-10">
-      <div className="my-auto flex w-full max-w-[46rem] flex-col items-start">
-        {/* Logo larger than the headlines below */}
+      {/* Logo pinned to the top (level with the form-side logo); content centered below. */}
+      <div className="flex w-full max-w-[46rem] shrink-0">
         <Link to="/" className="inline-flex w-fit shrink-0" aria-label="Samtal home">
           <img
             src={AUTH_ASSETS.logoOnBlue}
@@ -45,8 +45,10 @@ export const ProductShowcase: React.FC = () => (
             className="h-16 w-auto max-w-[20rem] object-contain object-left xl:h-[4.5rem] xl:max-w-[22rem]"
           />
         </Link>
+      </div>
+      <div className="my-auto flex w-full max-w-[46rem] flex-col items-start pt-2">
 
-        <h2 className="mt-6 m-0 w-full text-left text-[clamp(1.35rem,1.9vw,1.65rem)] font-bold leading-[1.25] tracking-[-0.02em] text-white">
+        <h2 className="m-0 w-full text-left text-[clamp(1.35rem,1.9vw,1.65rem)] font-bold leading-[1.25] tracking-[-0.02em] text-white">
           <span className="block">{SIGN_IN_COPY.promo.titleLine1}</span>
           <span className="block">{SIGN_IN_COPY.promo.titleLine2}</span>
         </h2>

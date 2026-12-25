@@ -4,6 +4,7 @@ import { Loader2, Mail } from 'lucide-react';
 import { AUTH_COPY } from '../../constants/auth.constants';
 import type { FieldErrors, SignUpFormValues } from '../../schemas/auth.schemas';
 import { SignUpForm } from './SignUpForm';
+import { AuthPanelLogo } from '../sign-in/AuthPanelLogo';
 
 type Props = {
   values: SignUpFormValues;
@@ -39,8 +40,10 @@ export const SignUpFormPanel: React.FC<Props> = (props) => {
       aria-labelledby="signup-heading"
     >
       {/* my-auto: centered when it fits, scrolls from the top when it doesn't. */}
-      <div className="flex min-h-full flex-col items-center px-8 py-10 sm:px-12 sm:py-12">
-        <div className="my-auto flex w-full max-w-[24rem] flex-col items-center">
+      <div className="flex min-h-full flex-col items-center px-8 py-8 sm:px-12 xl:py-10">
+        {/* Same top padding + height as the left logo → the two logos line up. */}
+        <AuthPanelLogo />
+        <div className="my-auto flex w-full max-w-[28rem] flex-col items-center pt-6">
           {pendingVerifyEmail ? (
             <div className="w-full">
               <div className="mb-3 flex size-10 items-center justify-center rounded-full bg-[#E8F1FE] text-[#016BE6]">

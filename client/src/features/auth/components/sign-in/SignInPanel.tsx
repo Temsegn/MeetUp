@@ -1,5 +1,6 @@
 import React from 'react';
 import { WelcomeHeader } from './WelcomeHeader';
+import { AuthPanelLogo } from './AuthPanelLogo';
 import { SignInForm } from './SignInForm';
 import { SignUpPrompt } from './SignUpPrompt';
 import type { SignInFormValues, FieldErrors } from '../../schemas/auth.schemas';
@@ -20,7 +21,7 @@ type Props = {
   resendMessage?: string;
 };
 
-/** Right form — all content centered in the column (no brand logo). */
+/** Right form: logo level with the left logo, form centered below. */
 export const SignInPanel: React.FC<Props> = (props) => (
   <section
     className="flex min-h-0 min-w-0 flex-col overflow-y-auto overflow-x-hidden bg-white"
@@ -28,8 +29,10 @@ export const SignInPanel: React.FC<Props> = (props) => (
   >
     {/* my-auto centers when there is room and scrolls from the top when not
         (justify-center would push the top out of reach on short screens). */}
-    <div className="flex min-h-full flex-col items-center px-6 py-8 sm:px-12 sm:py-12">
-      <div className="my-auto flex w-full max-w-[24rem] flex-col items-center">
+    <div className="flex min-h-full flex-col items-center px-6 py-8 sm:px-12 xl:py-10">
+      {/* Same top padding + height as the left logo → the two logos line up. */}
+      <AuthPanelLogo />
+      <div className="my-auto flex w-full max-w-[24rem] flex-col items-center pt-6">
         <WelcomeHeader />
         <div className="w-full">
           <SignInForm {...props} />
