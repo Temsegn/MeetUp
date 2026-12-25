@@ -3,7 +3,7 @@ import { Eye, EyeOff, Lock } from 'lucide-react';
 import { cn } from '../../../../lib/cn';
 
 const baseInput =
-  'h-12 w-full rounded-xl border border-[#E2E8F0] bg-white text-[0.9375rem] leading-normal text-[#1C2842] caret-[#0056EF] outline-none placeholder:text-[#62748E] hover:border-slate-300 focus:border-[#0056EF] focus:shadow-[0_0_0_3px_rgba(0,86,239,0.12)]';
+  'h-10 w-full rounded-[10px] border border-[#E2E8F0] bg-white text-[0.875rem] leading-normal text-[#1C2842] caret-[#0056EF] outline-none placeholder:text-[#62748E] hover:border-slate-300 focus:border-[#0056EF] focus:shadow-[0_0_0_3px_rgba(0,86,239,0.12)]';
 
 type FieldProps = {
   id: string;
@@ -31,16 +31,16 @@ export const SignUpTextField: React.FC<FieldProps> = ({
   onChange,
 }) => (
   <div>
-    <label htmlFor={id} className="mb-1 block text-[0.75rem] font-semibold text-[#1C2842]">
+    <label htmlFor={id} className="mb-1.5 block text-[0.8125rem] font-semibold text-[#1C2842]">
       {label}
     </label>
     <div className="relative flex items-center">
       {iconSrc ? (
         <span
-          className="pointer-events-none absolute left-3 z-10 flex size-3.5 items-center justify-center"
+          className="pointer-events-none absolute left-3 z-10 flex size-4 items-center justify-center"
           aria-hidden
         >
-          <img src={iconSrc} alt="" width={14} height={14} className="block size-3.5" />
+          <img src={iconSrc} alt="" width={16} height={16} className="block size-4" />
         </span>
       ) : null}
       <input
@@ -54,7 +54,7 @@ export const SignUpTextField: React.FC<FieldProps> = ({
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : undefined}
         onChange={(e) => onChange(e.target.value)}
-        className={cn(baseInput, iconSrc ? 'pr-3 pl-9' : 'px-3', error && 'border-red-600')}
+        className={cn(baseInput, iconSrc ? 'pr-3 pl-10' : 'px-3', error && 'border-red-600')}
       />
     </div>
     {error ? (
@@ -93,15 +93,15 @@ export const SignUpPasswordField: React.FC<PasswordProps> = ({
   onToggleVisible,
 }) => (
   <div>
-    <label htmlFor={id} className="mb-1 block text-[0.75rem] font-semibold text-[#1C2842]">
+    <label htmlFor={id} className="mb-1.5 block text-[0.8125rem] font-semibold text-[#1C2842]">
       {label}
     </label>
     <div className="relative flex items-center">
       <span
-        className="pointer-events-none absolute left-3 z-10 flex size-3.5 items-center justify-center"
+        className="pointer-events-none absolute left-3 z-10 flex size-4 items-center justify-center"
         aria-hidden
       >
-        <Lock size={14} strokeWidth={1.75} className="text-[#62748E]" aria-hidden />
+        <Lock size={16} strokeWidth={1.75} className="text-[#62748E]" aria-hidden />
       </span>
       <input
         id={id}
@@ -114,7 +114,7 @@ export const SignUpPasswordField: React.FC<PasswordProps> = ({
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
         onChange={(e) => onChange(e.target.value)}
-        className={cn(baseInput, 'pr-10 pl-9', error && 'border-red-600')}
+        className={cn(baseInput, 'pr-10 pl-10', error && 'border-red-600')}
       />
       <button
         type="button"
@@ -123,9 +123,9 @@ export const SignUpPasswordField: React.FC<PasswordProps> = ({
         aria-label={visible ? 'Hide password' : 'Show password'}
       >
         {visible ? (
-          <EyeOff size={14} strokeWidth={1.75} aria-hidden />
+          <EyeOff size={16} strokeWidth={1.75} aria-hidden />
         ) : (
-          <Eye size={14} strokeWidth={1.75} aria-hidden />
+          <Eye size={16} strokeWidth={1.75} aria-hidden />
         )}
       </button>
     </div>

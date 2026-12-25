@@ -1,4 +1,5 @@
 import React from 'react';
+import { Users } from 'lucide-react';
 import { cn } from '../../../../lib/cn';
 import { AUTH_COPY } from '../../constants/auth.constants';
 
@@ -14,10 +15,16 @@ export const SignUpTeamSizeSelect: React.FC<Props> = ({ id, value, error, onChan
 
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-[0.75rem] font-semibold text-[#1C2842]">
+      <label htmlFor={id} className="mb-1.5 block text-[0.8125rem] font-semibold text-[#1C2842]">
         {c.teamSizeLabel}
       </label>
       <div className="relative">
+        <Users
+          size={16}
+          strokeWidth={1.75}
+          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#62748E]"
+          aria-hidden
+        />
         <select
           id={id}
           name={id}
@@ -25,7 +32,7 @@ export const SignUpTeamSizeSelect: React.FC<Props> = ({ id, value, error, onChan
           onChange={(e) => onChange(e.target.value)}
           aria-invalid={Boolean(error)}
           className={cn(
-            'h-9 w-full cursor-pointer appearance-none rounded-[10px] border border-[#E2E8F0] bg-white px-3 pr-9 text-[0.8125rem] outline-none transition-colors hover:border-slate-300 focus:border-[#0056EF] focus:shadow-[0_0_0_2px_rgba(0,86,239,0.12)]',
+            'h-10 w-full cursor-pointer appearance-none rounded-[10px] border border-[#E2E8F0] bg-white pl-10 pr-9 text-[0.875rem] outline-none transition-colors hover:border-slate-300 focus:border-[#0056EF] focus:shadow-[0_0_0_2px_rgba(0,86,239,0.12)]',
             value ? 'text-[#1C2842]' : 'text-[#62748E]',
             error && 'border-red-600',
           )}
@@ -40,7 +47,7 @@ export const SignUpTeamSizeSelect: React.FC<Props> = ({ id, value, error, onChan
           ))}
         </select>
         <svg
-          className="pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2 text-[#62748E]"
+          className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-[#62748E]"
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"

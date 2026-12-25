@@ -15,11 +15,11 @@ export const SignUpTermsRow: React.FC<Props> = ({ checked, error, onChange }) =>
       <label className="flex cursor-pointer items-start gap-2">
         <input
           type="checkbox"
-          className="mt-0.5 size-3.5 cursor-pointer accent-[#0056EF]"
+          className="mt-0.5 size-4 cursor-pointer accent-[#016BE6]"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
         />
-        <span className="text-[0.75rem] leading-snug text-[#62748E]">
+        <span className="text-[0.8125rem] leading-snug text-[#62748E]">
           {c.termsPrefix}
           <a href="#terms" className="font-medium text-[#0056EF] hover:underline">
             {c.termsOfService}

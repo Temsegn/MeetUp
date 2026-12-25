@@ -1,5 +1,5 @@
 import React from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, UserPlus } from 'lucide-react';
 import { AUTH_ASSETS } from '../../constants/auth.assets';
 import { AUTH_COPY } from '../../constants/auth.constants';
 import type { FieldErrors, SignUpFormValues } from '../../schemas/auth.schemas';
@@ -37,7 +37,7 @@ export const SignUpForm: React.FC<Props> = ({
 
   return (
     <div className="flex w-full flex-col gap-2">
-    <form className="flex w-full flex-col gap-2" onSubmit={onSubmit} noValidate>
+    <form className="flex w-full flex-col gap-3" onSubmit={onSubmit} noValidate>
       {error ? (
         <div
           className="rounded-[8px] border border-red-600/20 bg-red-600/10 px-3 py-2 text-[0.75rem] text-red-600"
@@ -47,7 +47,7 @@ export const SignUpForm: React.FC<Props> = ({
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-2.5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <SignUpTextField
           id="signup-first"
           label={c.firstNameLabel}
@@ -138,19 +138,12 @@ export const SignUpForm: React.FC<Props> = ({
         type="submit"
         disabled={loading}
         aria-busy={loading}
-        className="mt-0.5 inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border-0 bg-[#0056EF] text-[0.8125rem] font-semibold text-white transition-colors hover:bg-[#0048c7] disabled:cursor-not-allowed disabled:opacity-65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0056EF]"
+        className="mt-1 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-0 bg-[#016BE6] text-[0.9375rem] font-semibold text-white transition-colors hover:bg-[#0059C4] disabled:cursor-not-allowed disabled:opacity-65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0056EF]"
       >
         {loading ? (
-          <Loader2 size={14} className="animate-spin" aria-hidden />
+          <Loader2 size={18} className="animate-spin" aria-hidden />
         ) : (
-          <img
-            src={AUTH_ASSETS.createAccount}
-            alt=""
-            width={14}
-            height={14}
-            className="block size-3.5"
-            aria-hidden
-          />
+          <UserPlus size={18} strokeWidth={2} aria-hidden />
         )}
         {loading ? 'Creating account…' : c.submit}
       </button>
