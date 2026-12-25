@@ -3,12 +3,12 @@ import { Link } from 'react-router-dom';
 import { AUTH_ASSETS } from '../../constants/auth.assets';
 import { SIGN_IN_COPY } from '../../constants/sign-in.constants';
 
-/** Sign-in header: logo (same height as the left-panel logo) + heading. */
+/** Sign-in header: the left-panel logo (dark-text copy, same size) + heading. */
 export const WelcomeHeader: React.FC = () => (
   <header className="mb-6 flex w-full flex-col items-center text-center">
-    <Link to="/" className="mb-3 inline-flex justify-center" aria-label="Samtal home">
+    <Link to="/" className="mb-4 inline-flex justify-center" aria-label="Samtal home">
       <img
-        src={AUTH_ASSETS.logo}
+        src={AUTH_ASSETS.logoOnWhite}
         alt="Samtal"
         className="h-16 w-auto max-w-[20rem] object-contain xl:h-[4.5rem] xl:max-w-[22rem]"
       />

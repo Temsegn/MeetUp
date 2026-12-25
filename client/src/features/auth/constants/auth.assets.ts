@@ -3,6 +3,8 @@ export const AUTH_ASSETS = {
   logo: '/auth/samtal-logo.png?v=4',
   /** White wordmark for blue promo panels (same asset as app sidebar) */
   logoOnBlue: '/samtal-logo-sidebar.png?v=5',
+  /** Same artwork and size as logoOnBlue, with dark text for white backgrounds */
+  logoOnWhite: '/auth/samtal-logo-dark.png?v=2',
   /** Login left-panel dashboard preview (Recordings workspace) */
   signInDashboard: '/auth/signin-dashboard.png',
   promoDashboard: '/marketing/hero-workspace.png',
