@@ -38,8 +38,9 @@ export const SignUpFormPanel: React.FC<Props> = (props) => {
       className="flex min-h-0 min-w-0 flex-col overflow-y-auto overflow-x-hidden bg-white"
       aria-labelledby="signup-heading"
     >
-      <div className="flex min-h-full flex-col items-center justify-center px-8 py-10 sm:px-12 sm:py-12">
-        <div className="flex w-full max-w-[24rem] flex-col items-center">
+      {/* my-auto: centered when it fits, scrolls from the top when it doesn't. */}
+      <div className="flex min-h-full flex-col items-center px-8 py-10 sm:px-12 sm:py-12">
+        <div className="my-auto flex w-full max-w-[24rem] flex-col items-center">
           {pendingVerifyEmail ? (
             <div className="w-full">
               <div className="mb-3 flex size-10 items-center justify-center rounded-full bg-[#E8F1FE] text-[#016BE6]">

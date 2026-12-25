@@ -13,7 +13,7 @@ type Props = {
 };
 
 const inputClass =
-  'h-12 w-full rounded-xl border border-[#E2E8F0] bg-white py-0 pl-10 pr-11 text-[0.9375rem] text-[#0F172A] caret-[#016BE6] outline-none placeholder:text-[#94A3B8] hover:border-slate-300 focus:border-[#016BE6] focus:shadow-[0_0_0_3px_rgba(1,107,230,0.12)]';
+  'h-12 w-full rounded-xl border border-[#E2E8F0] bg-white py-0 pl-10 pr-12 text-[0.9375rem] text-[#0F172A] caret-[#016BE6] outline-none placeholder:text-[#94A3B8] hover:border-slate-300 focus:border-[#016BE6] focus:shadow-[0_0_0_3px_rgba(1,107,230,0.12)]';
 
 export const PasswordField: React.FC<Props> = ({
   id = 'signin-password',
@@ -46,7 +46,7 @@ export const PasswordField: React.FC<Props> = ({
       />
       <button
         type="button"
-        className="absolute right-3 flex size-5 cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-[#94A3B8] hover:text-[#64748B]"
+        className="absolute right-1.5 flex size-9 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent p-0 text-[#94A3B8] hover:bg-slate-100 hover:text-[#64748B] focus-visible:outline-2 focus-visible:outline-[#016BE6]"
         onClick={onToggleVisible}
         aria-label={visible ? 'Hide password' : 'Show password'}
       >

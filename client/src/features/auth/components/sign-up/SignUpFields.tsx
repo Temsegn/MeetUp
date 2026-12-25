@@ -115,12 +115,12 @@ export const SignUpPasswordField: React.FC<PasswordProps> = ({
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
         onChange={(e) => onChange(e.target.value)}
-        className={cn(baseInput, 'pr-9 pl-9', error && 'border-red-600')}
+        className={cn(baseInput, 'pr-10 pl-9', error && 'border-red-600')}
       />
       <button
         type="button"
         onClick={onToggleVisible}
-        className="absolute right-2.5 flex size-3.5 cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-[#62748E] hover:opacity-80"
+        className="absolute right-1 flex size-8 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent p-0 text-[#62748E] hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-[#016BE6]"
         aria-label={visible ? 'Hide password' : 'Show password'}
       >
         {visible ? (
