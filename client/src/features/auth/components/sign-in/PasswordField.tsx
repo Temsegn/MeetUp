@@ -1,6 +1,5 @@
 import React from 'react';
-import { EyeOff } from 'lucide-react';
-import { AUTH_ASSETS } from '../../constants/auth.assets';
+import { Eye, EyeOff, Lock } from 'lucide-react';
 import { SIGN_IN_COPY } from '../../constants/sign-in.constants';
 
 type Props = {
@@ -29,7 +28,7 @@ export const PasswordField: React.FC<Props> = ({
     </label>
     <div className="relative flex items-center">
       <span className="pointer-events-none absolute left-3.5 z-10 flex size-4 items-center justify-center" aria-hidden>
-        <img src={AUTH_ASSETS.lock} alt="" width={16} height={16} className="block size-4 opacity-60" />
+        <Lock size={16} strokeWidth={1.75} className="text-[#94A3B8]" aria-hidden />
       </span>
       <input
         id={id}
@@ -53,7 +52,7 @@ export const PasswordField: React.FC<Props> = ({
         {visible ? (
           <EyeOff size={16} strokeWidth={1.75} aria-hidden />
         ) : (
-          <img src={AUTH_ASSETS.eye} alt="" width={16} height={16} className="block size-4 opacity-70" />
+          <Eye size={16} strokeWidth={1.75} aria-hidden />
         )}
       </button>
     </div>

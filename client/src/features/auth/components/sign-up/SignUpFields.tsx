@@ -1,7 +1,6 @@
 import React from 'react';
-import { EyeOff } from 'lucide-react';
+import { Eye, EyeOff, Lock } from 'lucide-react';
 import { cn } from '../../../../lib/cn';
-import { AUTH_ASSETS } from '../../constants/auth.assets';
 
 const baseInput =
   'h-12 w-full rounded-xl border border-[#E2E8F0] bg-white text-[0.9375rem] leading-normal text-[#1C2842] caret-[#0056EF] outline-none placeholder:text-[#62748E] hover:border-slate-300 focus:border-[#0056EF] focus:shadow-[0_0_0_3px_rgba(0,86,239,0.12)]';
@@ -102,7 +101,7 @@ export const SignUpPasswordField: React.FC<PasswordProps> = ({
         className="pointer-events-none absolute left-3 z-10 flex size-3.5 items-center justify-center"
         aria-hidden
       >
-        <img src={AUTH_ASSETS.lock} alt="" width={14} height={14} className="block size-3.5" />
+        <Lock size={14} strokeWidth={1.75} className="text-[#62748E]" aria-hidden />
       </span>
       <input
         id={id}
@@ -126,7 +125,7 @@ export const SignUpPasswordField: React.FC<PasswordProps> = ({
         {visible ? (
           <EyeOff size={14} strokeWidth={1.75} aria-hidden />
         ) : (
-          <img src={AUTH_ASSETS.eye} alt="" width={14} height={14} className="block size-3.5" />
+          <Eye size={14} strokeWidth={1.75} aria-hidden />
         )}
       </button>
     </div>
