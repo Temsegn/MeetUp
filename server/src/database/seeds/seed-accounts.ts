@@ -16,16 +16,16 @@ export const SEED_ACCOUNTS: ReadonlyArray<{
   workspaceName: string;
 }> = [
   {
-    name: 'Admin',
-    email: 'admin@gmail.com',
-    platformRole: 'super_admin',
-    workspaceName: "Admin's workspace",
-  },
-  {
     name: 'Habib',
     email: 'habib@gmail.com',
-    platformRole: 'none',
+    platformRole: 'super_admin',
     workspaceName: "Habib's workspace",
+  },
+  {
+    name: 'Tom',
+    email: 'tom@gmail.com',
+    platformRole: 'none',
+    workspaceName: "Tom's workspace",
   },
 ];
 
