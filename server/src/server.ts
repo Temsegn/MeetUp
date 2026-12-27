@@ -8,7 +8,6 @@ import { setupSocketServer } from './realtime/socket.server';
 import { logger } from './infrastructure/logging/logger';
 import { storage } from './infrastructure/storage/local.storage';
 import { seedPlans } from './modules/workspace/org.bootstrap';
-import { ensureSeedAccounts } from './database/seeds/seed-accounts';
 
 let isShuttingDown = false;
 
@@ -34,17 +33,8 @@ const startServer = async () => {
   // Connect to MongoDB
   await connectDB();
   await seedPlans();
-  // Built-in accounts: created if missing, updated if present, never deleted.
-  // Existing passwords are kept (see database/seeds/seed-accounts.ts).
-  await ensureSeedAccounts()
-    .then((rows) =>
-      logger.info('Seed accounts ready', {
-        accounts: rows.map((r) => `${r.email}${r.created ? ' (created)' : ''}`),
-      }),
-    )
-    .catch((err) =>
-      logger.error('Seed accounts failed', { err: err instanceof Error ? err.message : String(err) }),
-    );
+  // Accounts are NOT seeded on start/rebuild. Run the seed by hand when needed:
+  //   docker compose exec -T server node dist/database/seeds/seed.js
 
   // Ensure storage/recordings, storage/photos, storage/files exist
   await storage.ensureBuckets();

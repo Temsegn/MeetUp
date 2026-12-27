@@ -1,14 +1,13 @@
 /**
  * ONE-TIME CLEAN START: delete every record and every stored file, then
- * recreate the plans and the built-in accounts (dev-admin / dev-user).
+ * recreate the plans and the built-in accounts (habib@gmail.com / tom@gmail.com).
  *
  * Without the flag it only shows what would be deleted:
  *   docker compose exec server node dist/scripts/reset-all-data.js
  * To really delete (cannot be undone):
  *   docker compose exec server node dist/scripts/reset-all-data.js --confirm-delete-everything
  *
- * Normal redeploys never run this: the server only creates/updates the
- * built-in accounts and keeps all other data.
+ * Normal redeploys never run this, and never seed accounts: all data is kept.
  */
 import fs from 'fs/promises';
 import path from 'path';

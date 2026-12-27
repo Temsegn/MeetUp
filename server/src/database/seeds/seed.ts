@@ -5,8 +5,8 @@
  *   npm run seed                                            (local)
  *   docker compose exec server node dist/database/seeds/seed.js   (server)
  *
- * The server also creates/updates these accounts on every start, but there
- * it keeps existing passwords. Run this to force the passwords back.
+ * The server does NOT seed accounts on start or rebuild; this script is the
+ * only way they are created or updated.
  */
 import { connectDB, disconnectDB } from '../db';
 import { seedPlans } from '../../modules/workspace/org.bootstrap';

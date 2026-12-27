@@ -6,8 +6,9 @@ import { hashPassword } from '../../modules/auth/security/password-hasher';
 import { syncInvoiceForWorkspace } from '../../modules/billing/invoice.helpers';
 
 /**
- * The built-in accounts. Edit this list and redeploy: on start the server
- * creates missing accounts and updates existing ones. It never deletes data.
+ * The built-in accounts. They are only created/updated when the seed is run
+ * by hand (npm run seed, or dist/database/seeds/seed.js) — never on server
+ * start or rebuild. Seeding never deletes data.
  */
 export const SEED_ACCOUNTS: ReadonlyArray<{
   name: string;
