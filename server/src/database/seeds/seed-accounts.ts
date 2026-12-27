@@ -16,22 +16,22 @@ export const SEED_ACCOUNTS: ReadonlyArray<{
   workspaceName: string;
 }> = [
   {
-    name: 'Samtal Admin',
-    email: 'dev-admin@samtal.cc',
+    name: 'Admin',
+    email: 'admin@gmail.com',
     platformRole: 'super_admin',
-    workspaceName: 'Samtal Admin workspace',
+    workspaceName: "Admin's workspace",
   },
   {
-    name: 'Samtal User',
-    email: 'dev-user@samtal.cc',
+    name: 'Habib',
+    email: 'habib@gmail.com',
     platformRole: 'none',
-    workspaceName: 'Samtal User workspace',
+    workspaceName: "Habib's workspace",
   },
 ];
 
 /** Password for new seed accounts. Set SEED_PASSWORD in server/.env to change it. */
 export function seedPassword(): string {
-  return process.env.SEED_PASSWORD?.trim() || 'samhal123';
+  return process.env.SEED_PASSWORD?.trim() || 'samtal123';
 }
 
 export type SeededAccount = {
