@@ -2,6 +2,10 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 
 type Props = { children: ReactNode; resetKey?: string };
+
+const CHUNK_RELOAD_KEY = 'samtal:chunk-reload-at';
+const isChunkError = (error: Error) =>
+  /Loading chunk|dynamically imported module|Importing a module script/i.test(error.message);
 type State = { error: Error | null };
 
 /**
@@ -18,6 +22,19 @@ class ErrorBoundaryInner extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('[ErrorBoundary]', error, info.componentStack);
+    // A file from the previous deploy is gone: load the new version quietly
+    // (at most once a minute, so a real outage can't cause a reload loop).
+    if (isChunkError(error)) {
+      try {
+        const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0);
+        if (Date.now() - last > 60_000) {
+          sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+          window.location.reload();
+        }
+      } catch {
+        window.location.reload();
+      }
+    }
   }
 
   componentDidUpdate(prev: Props): void {
@@ -28,18 +45,16 @@ class ErrorBoundaryInner extends Component<Props, State> {
 
   render() {
     if (!this.state.error) return this.props.children;
-    const isChunkError = /Loading chunk|dynamically imported module|Importing a module script/i.test(
-      this.state.error.message,
-    );
+    const chunkError = isChunkError(this.state.error);
     return (
       <div role="alert" className="flex min-h-[60vh] items-center justify-center bg-[#F7F9FC] px-4">
         <div className="w-full max-w-sm rounded-2xl border border-[#E8ECF1] bg-white p-6 text-center shadow-sm">
           <h1 className="text-[17px] font-bold text-[#151D2B]">
-            {isChunkError ? 'A new version is available' : 'Something went wrong'}
+            {chunkError ? 'Loading…' : 'Something went wrong'}
           </h1>
           <p className="mt-1.5 text-[13px] text-[#64748B]">
-            {isChunkError
-              ? 'Reload to get the latest version of Samtal.'
+            {chunkError
+              ? 'One moment.'
               : 'This page hit an unexpected error. Your data is safe.'}
           </p>
           <div className="mt-5 flex gap-2">
@@ -50,7 +65,7 @@ class ErrorBoundaryInner extends Component<Props, State> {
             >
               Reload
             </button>
-            {!isChunkError ? (
+            {!chunkError ? (
               <button
                 type="button"
                 onClick={() => this.setState({ error: null })}

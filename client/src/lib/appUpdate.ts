@@ -1,12 +1,13 @@
 /**
- * Keeps open tabs on the latest deploy.
+ * Keeps open tabs on the latest deploy — silently, with no "new version"
+ * message.
  *
  * The SPA never reloads itself, so a tab opened before a deploy keeps running
- * the old JavaScript — even when the user then opens a meeting in it. This
- * watcher compares the running entry bundle with the one in the live
- * index.html and, once a new build is out:
+ * the old JavaScript. This watcher compares the running entry bundle with the
+ * one in the live index.html and, once a new build is out:
  *  - turns the next in-app navigation into a full page load (fresh code),
- *  - shows a small "new version" notice with a Reload button,
+ *  - reloads in the background when the tab is hidden (never during a live
+ *    meeting, so a call is not cut off),
  *  - reloads if a lazy chunk from the old build is gone (vite:preloadError).
  */
 
@@ -28,39 +29,11 @@ async function liveEntry(): Promise<string | null> {
   return html.match(ENTRY_RE)?.[0] ?? null;
 }
 
-function showUpdateNotice(): void {
-  if (document.getElementById('samtal-update-notice')) return;
-  const box = document.createElement('div');
-  box.id = 'samtal-update-notice';
-  box.setAttribute('role', 'status');
-  box.style.cssText = [
-    'position:fixed',
-    'bottom:16px',
-    'left:50%',
-    'transform:translateX(-50%)',
-    'z-index:10001',
-    'display:flex',
-    'align-items:center',
-    'gap:12px',
-    'max-width:calc(100vw - 24px)',
-    'padding:8px 8px 8px 14px',
-    'background:#fff',
-    'border:1px solid #016BE6',
-    'border-radius:3px',
-    'box-shadow:0 4px 16px rgba(1,107,230,0.12)',
-    'font:500 13px/1.4 Inter,system-ui,sans-serif',
-    'color:#151D2B',
-  ].join(';');
-  const text = document.createElement('span');
-  text.textContent = 'A new version of Samtal is available.';
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.textContent = 'Reload';
-  btn.style.cssText =
-    'border:0;border-radius:2px;background:#016BE6;color:#fff;padding:6px 12px;font:600 12px Inter,system-ui,sans-serif;cursor:pointer';
-  btn.addEventListener('click', () => window.location.reload());
-  box.append(text, btn);
-  document.body.appendChild(box);
+/** Live meeting pages — never reload these on our own. */
+const MEETING_PATH = /^\/(app\/meeting|join|room)\//;
+
+function inLiveMeeting(): boolean {
+  return MEETING_PATH.test(window.location.pathname);
 }
 
 export function startAppUpdateWatcher(): void {
@@ -92,16 +65,24 @@ export function startAppUpdateWatcher(): void {
       const latest = await liveEntry();
       if (latest && latest !== running) {
         updateReady = true;
-        showUpdateNotice();
+        if (document.visibilityState === 'hidden') reloadIfIdle();
       }
     } catch {
       /* offline — try again later */
     }
   };
 
+  // Quietly switch to the new build while nobody is looking at the tab.
+  const reloadIfIdle = () => {
+    if (updateReady && document.visibilityState === 'hidden' && !inLiveMeeting()) {
+      window.location.reload();
+    }
+  };
+
   window.setInterval(() => void check(), CHECK_EVERY_MS);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void check();
+    else reloadIfIdle();
   });
   window.addEventListener('focus', () => void check());
 }
